@@ -329,6 +329,7 @@ static int on_state(uint8_t cmd, struct proto_iter *it)
 	static struct phone_state next; /* transport thread only */
 	struct proto_tlv tlv;
 	uint32_t events = UI_EVT_PHONE;
+	int ringing = -1; /* the phone may be found and silenced from its own screen */
 	int ret;
 
 	link_get_state(&next);
@@ -389,6 +390,8 @@ static int on_state(uint8_t cmd, struct proto_iter *it)
 				next.call_active = proto_tlv_uint(&tlv, 1, 0);
 			} else if (cmd == CMD_FIND_WATCH) {
 				next.find_watch = proto_tlv_uint(&tlv, 1, 0);
+			} else if (cmd == CMD_PHONE_STATUS) {
+				ringing = proto_tlv_uint(&tlv, 1, 0);
 			}
 			break;
 		case TAG_REPLY:
@@ -411,7 +414,7 @@ static int on_state(uint8_t cmd, struct proto_iter *it)
 
 	k_mutex_lock(&lock, K_FOREVER);
 	/* Written by the UI thread, so it may have changed since the copy */
-	next.finding_phone = state.finding_phone;
+	next.finding_phone = ringing < 0 ? state.finding_phone : ringing;
 	if (cmd != CMD_FIND_WATCH) {
 		next.find_watch = state.find_watch;
 	}

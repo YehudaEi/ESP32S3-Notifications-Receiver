@@ -222,3 +222,47 @@ ZTEST(link, test_time)
 	zassert_equal(t.tm_hour, 9);
 	zassert_equal(t.tm_mday, 23);
 }
+
+ZTEST(link, test_phone_reports_that_it_stopped_ringing)
+{
+	link_find_phone(true);
+	link_get_state(&st);
+	zassert_true(st.finding_phone);
+
+	/* A battery update says nothing about the ringing */
+	msg_begin(&m, CMD_PHONE_STATUS);
+	msg_u8(&m, TAG_BATTERY, 80);
+	zassert_ok(msg_send(&m, 20));
+	link_get_state(&st);
+	zassert_true(st.finding_phone);
+
+	msg_begin(&m, CMD_PHONE_STATUS);
+	msg_u8(&m, TAG_ON, 0);
+	zassert_ok(msg_send(&m, 20));
+	link_get_state(&st);
+	zassert_false(st.finding_phone);
+	zassert_equal(st.battery, 80);
+}
+
+/* The example in docs/protocol.md. ProtocolTest.kt checks that the app sends it. */
+ZTEST(link, test_the_specification_example)
+{
+	const uint8_t frame[] = {0xc0, 0x01, 0x01, 0x04, 0x00, 0x44, 0x33, 0x22, 0x11, 0x02, 0x04,
+				 0x00, 0xe8, 0x03, 0x00, 0x00, 0x03, 0x01, 0x00, 0x01, 0x04, 0x01,
+				 0x00, 0x01, 0x05, 0x02, 0x00, 0x57, 0x41, 0x06, 0x06, 0x00, 0xd7,
+				 0x90, 0xd7, 0x9e, 0xd7, 0x90, 0x07, 0x02, 0x00, 0x48, 0x69, 0x08,
+				 0x03, 0x00, 0x01, 0x52, 0x65};
+
+	zassert_ok(link_receive(frame, sizeof(frame)));
+	zassert_true(notif_store_get(0, &n));
+	zassert_equal(n.id, 0x11223344);
+	zassert_equal(n.time, 1000);
+	zassert_equal(n.category, NOTIF_CAT_MESSAGE);
+	zassert_true(n.priority);
+	zassert_str_equal(n.app, "WA");
+	zassert_str_equal(n.title, "אמא");
+	zassert_str_equal(n.text, "Hi");
+	zassert_equal(n.action_count, 1);
+	zassert_true(n.actions[0].is_reply);
+	zassert_str_equal(n.actions[0].title, "Re");
+}
