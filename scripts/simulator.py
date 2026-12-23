@@ -296,9 +296,13 @@ def tour(s):
     check("an alert opens what alerted", "read=0 Chat | Silent" in out and "read=1 Chat | Update" in out)
     s.swipe(*DOWN)
 
+    s.shell("signal weak")
+    s.shot("29-weak-signal")
     s.shell("phone language he")
     s.shot("21-face-in-hebrew")
     s.swipe(*DOWN)
+    s.shot("30-weak-signal-in-hebrew")
+    s.shell("signal good")
     s.tap(60, 82)
     s.shot("22-quick-settings-in-hebrew")
     s.tap(60, 82)

@@ -42,5 +42,5 @@ target_sources(app PRIVATE
   src/ui/fonts/font_title.c
   src/watchdog/watchdog.c
 )
-target_sources_ifdef(CONFIG_BT app PRIVATE src/bluetooth/bluetooth.c)
+target_sources_ifdef(CONFIG_BT app PRIVATE src/bluetooth/bluetooth.c src/bluetooth/signal.c)
 target_sources_ifdef(CONFIG_APP_SIM app PRIVATE src/sim/sim.c)

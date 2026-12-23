@@ -20,7 +20,8 @@ and an Android app that feeds it over Bluetooth Low Energy.
 - **Media:** what is playing, with play, skip and volume.
 - **Find** the phone from the watch, at full volume even on silent, and the watch from
   the phone.
-- **Clock** that follows the phone, with both batteries. The watch is in Hebrew or in
+- **Clock** that follows the phone, with both batteries and a warning when the signal
+  gets weak, before the phone is out of range. The watch is in Hebrew or in
   English, like the phone.
 - **Quiet:** do not disturb on the watch, quiet hours, and per app rules on the phone.
 - **Private:** the link is encrypted, pairing takes a code from the watch's screen, and

@@ -27,6 +27,7 @@ target_sources(app PRIVATE src/${ROLE}.c)
 if(ROLE STREQUAL "watch")
   target_sources(app PRIVATE
     ${REPO}/src/bluetooth/bluetooth.c
+    ${REPO}/src/bluetooth/signal.c
     ${REPO}/src/link/link.c
     ${REPO}/src/notifications/notifications.c
     ${REPO}/src/protocol/protocol.c

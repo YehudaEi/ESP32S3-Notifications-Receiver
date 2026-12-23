@@ -151,7 +151,8 @@ void ui_quick_refresh(void)
 	char text[48];
 
 	snprintf(text, sizeof(text), "%s\nv%s",
-		 phone.ready             ? T("Phone connected", "הטלפון מחובר")
+		 bluetooth_signal_weak() ? T("Weak signal", "קליטה חלשה")
+		 : phone.ready           ? T("Phone connected", "הטלפון מחובר")
 		 : bluetooth_is_paired() ? T("Phone away", "הטלפון רחוק")
 					 : T("Not paired", "לא מוצמד"),
 		 APP_VERSION_STRING);

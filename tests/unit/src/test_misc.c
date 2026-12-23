@@ -2,6 +2,7 @@
 #include <zephyr/ztest.h>
 
 #include "battery/battery.h"
+#include "bluetooth/signal.h"
 #include "text/bidi.h"
 
 #define L "\xe2\x80\x8e"
@@ -70,4 +71,36 @@ ZTEST(misc, test_protected_text_always_fits)
 	strcpy(&text[n], "!");
 	bidi_protect_numbers(out, sizeof(out), text);
 	zassert_equal(out[strlen(out) - 1], '!', "the end was cut");
+}
+
+ZTEST(misc, test_weak_signal)
+{
+	struct signal s = {0};
+
+	zassert_false(signal_update(&s, -60));
+	zassert_false(signal_update(&s, -95), "one bad reading is not a weak signal");
+	zassert_false(s.weak);
+	for (int i = 0; i < 10; i++) {
+		signal_update(&s, -92);
+	}
+	zassert_true(s.weak);
+
+	/* Around the limit it stays as it was, in both directions */
+	for (int i = 0; i < 20; i++) {
+		zassert_false(signal_update(&s, i % 2 ? -87 : -84));
+	}
+	zassert_true(s.weak);
+	zassert_false(signal_update(&s, SIGNAL_UNKNOWN), "no reading is not a strong signal");
+	for (int i = 0; i < 10; i++) {
+		signal_update(&s, -70);
+	}
+	zassert_false(s.weak);
+	for (int i = 0; i < 20; i++) {
+		zassert_false(signal_update(&s, i % 2 ? -87 : -84));
+	}
+
+	/* Weak from the start: said at once */
+	s = (struct signal){0};
+	zassert_true(signal_update(&s, -91));
+	zassert_true(s.weak);
 }

@@ -43,7 +43,7 @@ static void show_passkey(uint32_t channel)
 	bs_bc_send_msg(channel, (uint8_t *)&code, sizeof(code));
 }
 
-static void test_watch(void)
+static void test_watch_at(bool far)
 {
 	static struct notification n;
 	uint32_t phone_channel;
@@ -77,6 +77,8 @@ static void test_watch(void)
 	TEST_ASSERT(strcmp(n.title, TEST_TITLE) == 0);
 	TEST_ASSERT(strcmp(n.text, TEST_TEXT) == 0, "got %s", n.text);
 
+	WAIT(bluetooth_signal_weak() == far, "signal strength");
+
 	/* The phone is about to leave. The UI thread must not wait for the radio */
 	int64_t start = k_uptime_get();
 	int failed = 0;
@@ -92,6 +94,7 @@ static void test_watch(void)
 
 	/* 4. Deleted out of range: the phone hears about it on reconnection */
 	WAIT(bluetooth_state() == BT_STATE_ADVERTISING, "disconnected");
+	TEST_ASSERT(!bluetooth_signal_weak(), "a weak signal without a connection");
 	for (int i = 0; i < TEST_DISMISSED; i++) {
 		link_dismiss(i, 0);
 	}
@@ -123,8 +126,19 @@ static void test_watch(void)
 	TEST_PASS("watch");
 }
 
+static void test_watch(void)
+{
+	test_watch_at(false);
+}
+
+static void test_watch_far(void)
+{
+	test_watch_at(true);
+}
+
 static const struct bst_test_instance tests[] = {
 	{.test_id = "watch", .test_main_f = test_watch},
+	{.test_id = "watch_far", .test_main_f = test_watch_far},
 	BSTEST_END_MARKER,
 };
 

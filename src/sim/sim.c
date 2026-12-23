@@ -288,6 +288,15 @@ SHELL_CMD_REGISTER(phone, &phone_cmds, "Simulated phone", NULL);
 #ifndef CONFIG_BT
 
 static int fake_passkey = -1;
+static bool fake_weak;
+
+static int cmd_signal(const struct shell *sh, size_t argc, char **argv)
+{
+	fake_weak = strcmp(argv[1], "weak") == 0;
+	ui_post(UI_EVT_LINK);
+	return 0;
+}
+SHELL_CMD_ARG_REGISTER(signal, NULL, "<weak|good>", cmd_signal, 2, 0);
 
 static int cmd_pair(const struct shell *sh, size_t argc, char **argv)
 {
@@ -318,6 +327,11 @@ int bluetooth_init(void)
 enum bt_state bluetooth_state(void)
 {
 	return BT_STATE_READY;
+}
+
+bool bluetooth_signal_weak(void)
+{
+	return fake_weak;
 }
 
 bool bluetooth_is_paired(void)

@@ -9,6 +9,7 @@
 
 static lv_obj_t *status;
 static lv_obj_t *silent;
+static lv_obj_t *weak;
 static lv_obj_t *clock_label;
 static lv_obj_t *date;
 static lv_obj_t *batteries;
@@ -69,6 +70,10 @@ lv_obj_t *ui_face_create(void)
 	lv_label_set_text(silent, UI_SYMBOL_DND);
 	lv_obj_align(silent, LV_ALIGN_TOP_MID, 30, 26);
 
+	weak = ui_label(page, &lv_font_montserrat_20, C_YELLOW);
+	lv_label_set_text(weak, LV_SYMBOL_WARNING);
+	lv_obj_align(weak, LV_ALIGN_TOP_MID, -30, 24);
+
 	clock_label = ui_label(page, &font_clock, C_TEXT);
 	lv_obj_align(clock_label, LV_ALIGN_CENTER, 0, -22);
 
@@ -107,8 +112,10 @@ static void refresh_status(void)
 	bool ready = phone.ready;
 
 	ui_set_visible(silent, app_settings.dnd);
+	ui_set_visible(weak, bluetooth_signal_weak());
 	lv_obj_set_style_text_color(status,
-				    ready                       ? C_ACCENT
+				    bluetooth_signal_weak()     ? C_YELLOW
+				    : ready                     ? C_ACCENT
 				    : s == BT_STATE_CONNECTED   ? C_YELLOW
 				    : s == BT_STATE_ADVERTISING ? C_MUTED
 								: C_RED,
