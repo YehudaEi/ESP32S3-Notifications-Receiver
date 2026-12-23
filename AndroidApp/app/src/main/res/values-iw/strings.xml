@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tab_watch">שעון</string>
+    <string name="tab_apps">אפליקציות</string>
+    <string name="tab_settings">הגדרות</string>
+
+    <string name="link_no_watch">לא נבחר שעון</string>
+    <string name="link_off">כבוי</string>
+    <string name="link_no_permission">נדרשת הרשאת Bluetooth</string>
+    <string name="link_bluetooth_off">ה-Bluetooth כבוי</string>
+    <string name="link_searching">ממתין לשעון</string>
+    <string name="link_pairing">מצמיד</string>
+    <string name="link_connecting">מתחבר</string>
+    <string name="link_connected">מחובר</string>
+    <string name="link_pairing_failed">הצימוד נכשל</string>
+    <string name="link_wrong_version">צריך לעדכן את השעון</string>
+    <string name="help_no_watch">הדליקו את השעון והחזיקו אותו קרוב.</string>
+    <string name="help_pairing">הקלידו את הקוד שמוצג על השעון.</string>
+    <string name="help_pairing_failed">אם השעון כבר היה מוצמד, בחרו בו \"שכח טלפון\", הסירו אותו בהגדרות ה-Bluetooth של הטלפון ונסו שוב.</string>
+    <string name="help_wrong_version">האפליקציה והשעון בגרסאות שונות. התקינו את שניהם מאותה גרסה.</string>
+
+    <string name="watch_battery">סוללת השעון: %1$d%%</string>
+    <string name="grant">אישור</string>
+    <string name="choose_watch">בחירת שעון</string>
+    <string name="choose_other">בחירת שעון אחר</string>
+    <string name="choose_failed">לא נמצא שעון</string>
+    <string name="retry">ניסיון נוסף</string>
+    <string name="bluetooth_settings">הגדרות Bluetooth</string>
+    <string name="stay_connected">להישאר מחובר</string>
+    <string name="no_access">נדרשת גישה להתראות</string>
+    <string name="no_access_help">בלעדיה אין מה לשלוח לשעון.</string>
+    <string name="find_watch">מציאת השעון</string>
+    <string name="stop_finding_watch">הפסקת החיפוש</string>
+    <string name="send_test">שליחת התראת ניסיון</string>
+    <string name="sync_now">סנכרון עכשיו</string>
+    <string name="optional_permissions">הרשאה למענה לשיחות</string>
+    <string name="ringing">השעון מחפש את הטלפון</string>
+    <string name="stop_ringing">הפסקת הצלצול</string>
+    <string name="channel_connection">החיבור לשעון</string>
+    <string name="test_title">זה עובד</string>
+    <string name="test_text">ההתראה הזו הגיעה מהטלפון.</string>
+    <string name="hidden_content">התראה חדשה</string>
+
+    <string name="apps_empty">אפליקציות יופיעו כאן אחרי ההתראה הראשונה שלהן.</string>
+    <string name="apps_help">בחרו מה מגיע לשעון.</string>
+    <string name="priority">חשוב</string>
+
+    <string name="alerts">התראות</string>
+    <string name="silent_when_unlocked">לא להקפיץ כשאני משתמש בטלפון</string>
+    <string name="hide_content">להסתיר את התוכן בשעון</string>
+    <string name="quiet_hours">שעות שקט</string>
+    <string name="quiet_start">מ-%1$d:00</string>
+    <string name="quiet_end">עד %1$d:00</string>
+    <string name="replies">תשובות מהירות</string>
+    <string name="replies_help">נבחרות בשעון כדי לענות להודעה.</string>
+    <string name="save">שמירה</string>
+    <string-array name="default_replies">
+        <item>כן</item>
+        <item>לא</item>
+        <item>סבבה, תודה</item>
+        <item>אני בדרך</item>
+        <item>אחזור אליך</item>
+        <item>👍</item>
+    </string-array>
+</resources>

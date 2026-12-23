@@ -1,3 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">ESP32S3 Notifications Receiver</string>
+    <string name="app_name" translatable="false">YNotificator</string>
+    <string name="tab_watch">Watch</string>
+    <string name="tab_apps">Apps</string>
+    <string name="tab_settings">Settings</string>
+
+    <string name="link_no_watch">No watch chosen</string>
+    <string name="link_off">Off</string>
+    <string name="link_no_permission">Bluetooth permission needed</string>
+    <string name="link_bluetooth_off">Bluetooth is off</string>
+    <string name="link_searching">Waiting for the watch</string>
+    <string name="link_pairing">Pairing</string>
+    <string name="link_connecting">Connecting</string>
+    <string name="link_connected">Connected</string>
+    <string name="link_pairing_failed">Pairing failed</string>
+    <string name="link_wrong_version">The watch needs an update</string>
+    <string name="help_no_watch">Turn the watch on and keep it close.</string>
+    <string name="help_pairing">Type the code that the watch shows.</string>
+    <string name="help_pairing_failed">If the watch was paired before, choose \"Forget phone\" on it, remove it in the phone\'s Bluetooth settings, and try again.</string>
+    <string name="help_wrong_version">The app and the watch speak different versions. Install both from the same release.</string>
+
+    <string name="watch_battery">Watch battery: %1$d%%</string>
+    <string name="grant">Allow</string>
+    <string name="choose_watch">Choose watch</string>
+    <string name="choose_other">Choose another watch</string>
+    <string name="choose_failed">No watch was found</string>
+    <string name="retry">Try again</string>
+    <string name="bluetooth_settings">Bluetooth settings</string>
+    <string name="stay_connected">Stay connected</string>
+    <string name="no_access">Notification access needed</string>
+    <string name="no_access_help">Without it there is nothing to send to the watch.</string>
+    <string name="find_watch">Find watch</string>
+    <string name="stop_finding_watch">Stop finding</string>
+    <string name="send_test">Send a test notification</string>
+    <string name="sync_now">Sync now</string>
+    <string name="optional_permissions">Allow answering calls</string>
+    <string name="ringing">The watch is looking for this phone</string>
+    <string name="stop_ringing">Stop ringing</string>
+    <string name="channel_connection">Connection to the watch</string>
+    <string name="test_title">It works</string>
+    <string name="test_text">This notification came from the phone.</string>
+    <string name="hidden_content">New notification</string>
+
+    <string name="apps_empty">Apps appear here after their first notification.</string>
+    <string name="apps_help">Choose what reaches the watch.</string>
+    <string name="priority">Important</string>
+
+    <string name="alerts">Alerts</string>
+    <string name="silent_when_unlocked">Do not alert while I use the phone</string>
+    <string name="hide_content">Hide the content on the watch</string>
+    <string name="quiet_hours">Quiet hours</string>
+    <string name="quiet_start">From %1$d:00</string>
+    <string name="quiet_end">Until %1$d:00</string>
+    <string name="replies">Quick replies</string>
+    <string name="replies_help">Chosen on the watch to answer a message.</string>
+    <string name="save">Save</string>
+    <string-array name="default_replies">
+        <item>Yes</item>
+        <item>No</item>
+        <item>OK, thanks</item>
+        <item>On my way</item>
+        <item>I will call you later</item>
+        <item>👍</item>
+    </string-array>
 </resources>
