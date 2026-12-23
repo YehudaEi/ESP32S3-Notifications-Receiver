@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  firmware:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: ynotificator
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: zephyrproject-rtos/action-zephyr-setup@v1
+        with:
+          app-path: ynotificator
+          toolchains: xtensa-espressif_esp32s3_zephyr-elf
+          west-group-filter: +babblesim
+          west-update-flags: --narrow -o=--depth=1
+      - name: Tools for the simulators
+        run: |
+          sudo apt-get install -y device-tree-compiler libsdl2-dev libfftw3-dev \
+            gcc-multilib xvfb xdotool imagemagick
+          make -C tools/bsim everything -j4
+      - name: Unit tests
+        working-directory: ynotificator
+        run: west build -b native_sim/native/64 -d build-unit tests/unit -t run
+      - name: Bluetooth test
+        working-directory: ynotificator
+        run: |
+          export ZEPHYR_BASE=$GITHUB_WORKSPACE/zephyr
+          export BSIM_OUT_PATH=$GITHUB_WORKSPACE/tools/bsim
+          export BSIM_COMPONENTS_PATH=$BSIM_OUT_PATH/components
+          tests/bsim/run.sh
+      - name: Simulator tour
+        working-directory: ynotificator
+        run: |
+          west build -b native_sim/native/64 -d build-sim
+          scripts/simulator.py build-sim/zephyr/zephyr.exe -o shots
+      - name: Firmware
+        working-directory: ynotificator
+        run: |
+          west blobs fetch hal_espressif
+          west build -d build
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: firmware
+          path: |
+            ynotificator/build/zephyr/zephyr.bin
+            ynotificator/shots
+          if-no-files-found: ignore
+
+  app:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: "21"
+          distribution: temurin
+          cache: gradle
+      - name: Test, lint and build
+        working-directory: AndroidApp
+        run: ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: app
+          path: |
+            AndroidApp/app/build/outputs/apk/debug/app-debug.apk
+            AndroidApp/app/build/outputs/screens
+            AndroidApp/app/build/reports
+          if-no-files-found: ignore

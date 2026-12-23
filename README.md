@@ -1,2 +1,65 @@
-# ESP32S3-Notifications-Receiver
-ESP Notification receiver with BLE. Working on ESP32-S3-Touch-LCD-1.28 with Zephyr RTOS.
+# YNotificator
+
+A small round screen that shows your phone's notifications, so the phone can stay in
+the other room. Zephyr firmware for the
+[Waveshare ESP32-S3-Touch-LCD-1.28](https://docs.zephyrproject.org/latest/boards/waveshare/esp32s3_touch_lcd_1_28/doc/index.html),
+and an Android app that feeds it over Bluetooth Low Energy.
+
+![The watch: clock, notification, quick replies, quick settings, media, call, pairing, find](docs/images/watch.png)
+
+> **Status:** everything above runs and is tested in simulation, the Bluetooth link
+> included. The current version has not been tried on the real board or phone yet.
+
+## What it does
+
+- **Notifications** open by themselves, in Hebrew, English and emoji. Swipe between
+  them and delete with undo. What you delete on one side disappears from the other,
+  also after being out of range.
+- **Answers:** quick replies and the notification's own actions, from the watch.
+- **Calls:** who is calling, with answer, decline and silence.
+- **Media:** what is playing, with play, skip and volume.
+- **Find** the phone from the watch, at full volume even on silent, and the watch from
+  the phone.
+- **Clock** that follows the phone, with both batteries.
+- **Quiet:** do not disturb on the watch, quiet hours, and per app rules on the phone.
+- **Private:** the link is encrypted, pairing takes a code from the watch's screen, and
+  only one phone can be paired.
+
+## On the watch
+
+| From | Do | |
+| --- | --- | --- |
+| Clock | swipe up | notifications |
+| | swipe down | quick settings: brightness, screen time, do not disturb, wake on motion, find phone, forget phone |
+| | swipe left | media |
+| Notification | swipe left or right | next, previous |
+| | swipe up at the end of the text | delete, with undo |
+| | swipe down | back to the clock |
+| | list button | actions and replies |
+
+## Install
+
+1. Build and flash the firmware, and build the app: [docs/development.md](docs/development.md).
+2. Install the app: `adb install AndroidApp/app/build/outputs/apk/debug/app-debug.apk`
+3. In the app, choose the watch and type the code it shows.
+4. Allow notification access. If Android calls it a restricted setting: Settings, Apps,
+   YNotificator, the menu, "Allow restricted settings".
+
+To pair another phone, choose "Forget phone" on the watch first.
+
+![The app: apps, settings, watch](docs/images/app.png)
+
+## Good to know
+
+- Bluetooth reaches roughly one or two rooms. Out of range, the watch keeps what it has
+  and catches up on return.
+- Android 8 or newer. From Android 15, the system may hide one-time codes from apps
+  that read notifications.
+
+## More
+
+- [docs/development.md](docs/development.md): building, simulator, tests
+- [docs/protocol.md](docs/protocol.md): what goes over the air
+
+Licensed under the [AGPL-3.0](LICENSE). The fonts are under the
+[Open Font License](src/ui/fonts/OFL.txt).
