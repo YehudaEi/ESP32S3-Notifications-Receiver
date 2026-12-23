@@ -15,6 +15,8 @@ int bluetooth_init(void);
 enum bt_state bluetooth_state(void);
 bool bluetooth_is_paired(void);
 
+bool bluetooth_signal_weak(void); /* connected, and close to the end of the range */
+
 /* Six digit code to show while pairing, or -1 */
 int bluetooth_passkey(void);
 

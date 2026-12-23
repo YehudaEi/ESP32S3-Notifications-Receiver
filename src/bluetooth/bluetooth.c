@@ -9,12 +9,15 @@
 #include <zephyr/bluetooth/bluetooth.h>
 #include <zephyr/bluetooth/conn.h>
 #include <zephyr/bluetooth/gatt.h>
+#include <zephyr/bluetooth/hci.h>
 #include <zephyr/bluetooth/uuid.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/settings/settings.h>
 #include <zephyr/sys/atomic.h>
+#include <zephyr/sys/byteorder.h>
 
+#include "bluetooth/signal.h"
 #include "link/link.h"
 #include "ui/ui_events.h"
 
@@ -37,9 +40,12 @@ static const struct bt_uuid_128 uuid_tx = BT_UUID_INIT_128(UUID_TX);
 #define STRANGER_TIMEOUT K_SECONDS(20)
 #define REJECTION_REPORT_MS 300000
 #define READY_RETRY K_MSEC(500)
+#define SIGNAL_PERIOD K_SECONDS(5)
 
 static atomic_t bt_state = ATOMIC_INIT(BT_STATE_OFF);
 static atomic_t passkey = ATOMIC_INIT(-1);
+static atomic_t signal_weak;
+static atomic_t connections; /* how many there were */
 static struct bt_conn *current; /* guarded by conn_lock */
 static K_MUTEX_DEFINE(conn_lock);
 
@@ -47,10 +53,12 @@ static void adv_work_handler(struct k_work *work);
 static void setup_timeout_handler(struct k_work *work);
 static void forget_handler(struct k_work *work);
 static void ready_handler(struct k_work *work);
+static void signal_handler(struct k_work *work);
 static K_WORK_DELAYABLE_DEFINE(adv_work, adv_work_handler);
 static K_WORK_DELAYABLE_DEFINE(setup_timeout_work, setup_timeout_handler);
 static K_WORK_DEFINE(forget_work, forget_handler);
 static K_WORK_DELAYABLE_DEFINE(ready_work, ready_handler);
+static K_WORK_DELAYABLE_DEFINE(signal_work, signal_handler);
 
 /* After a long time out of range there is more to send than buffers, so that is done
  * on a queue of its own, which may wait for them. The UI thread must not: with a
@@ -118,6 +126,7 @@ static void ready_handler(struct k_work *work)
 	if (link_set_ready(true) == 0) {
 		k_work_cancel_delayable(&setup_timeout_work);
 		set_state(BT_STATE_READY);
+		k_work_reschedule_for_queue(&send_queue, &signal_work, K_NO_WAIT);
 	} else {
 		k_work_reschedule_for_queue(&send_queue, &ready_work, READY_RETRY);
 	}
@@ -201,6 +210,68 @@ int transport_send(const uint8_t *data, size_t len, uint32_t token)
 	return err;
 }
 
+/* ---- Signal ------------------------------------------------------------ */
+
+static int read_rssi(struct bt_conn *conn, int8_t *dbm)
+{
+	struct bt_hci_cp_read_rssi *cp;
+	struct bt_hci_rp_read_rssi *rp;
+	struct net_buf *buf;
+	struct net_buf *rsp;
+	uint16_t handle;
+	int err;
+
+	err = bt_hci_get_conn_handle(conn, &handle);
+	if (err) {
+		return err;
+	}
+	buf = bt_hci_cmd_alloc(K_FOREVER);
+	cp = net_buf_add(buf, sizeof(*cp));
+	cp->handle = sys_cpu_to_le16(handle);
+	err = bt_hci_cmd_send_sync(BT_HCI_OP_READ_RSSI, buf, &rsp);
+	if (err) {
+		return err;
+	}
+	rp = (void *)rsp->data;
+	*dbm = rp->rssi;
+	net_buf_unref(rsp);
+	return 0;
+}
+
+/* Runs on send_queue, because it waits for the controller */
+static void signal_handler(struct k_work *work)
+{
+	static struct signal signal;
+	static uint32_t measured_connection;
+	struct bt_conn *conn = get_conn();
+	int8_t dbm = SIGNAL_UNKNOWN;
+	int err;
+
+	if (conn == NULL) {
+		return;
+	}
+	if (measured_connection != (uint32_t)atomic_get(&connections)) {
+		measured_connection = atomic_get(&connections);
+		signal = (struct signal){0};
+		atomic_set(&signal_weak, false);
+	}
+	err = read_rssi(conn, &dbm);
+	bt_conn_unref(conn);
+	if (err) {
+		LOG_DBG("No signal reading (%d)", err);
+	} else if (signal_update(&signal, dbm)) {
+		LOG_INF("Signal %s, %d dBm", signal.weak ? "weak" : "good", dbm);
+		atomic_set(&signal_weak, signal.weak);
+		ui_post(UI_EVT_LINK);
+	}
+	k_work_reschedule_for_queue(&send_queue, &signal_work, SIGNAL_PERIOD);
+}
+
+bool bluetooth_signal_weak(void)
+{
+	return bluetooth_state() == BT_STATE_READY && atomic_get(&signal_weak);
+}
+
 /* ---- Advertising ------------------------------------------------------- */
 
 static const struct bt_data adv_data[] = {
@@ -280,6 +351,7 @@ static void on_connected(struct bt_conn *conn, uint8_t err)
 	k_mutex_lock(&conn_lock, K_FOREVER);
 	current = bt_conn_ref(conn);
 	k_mutex_unlock(&conn_lock);
+	atomic_inc(&connections);
 
 	k_work_cancel_delayable(&adv_work);
 	k_work_reschedule(&setup_timeout_work,
@@ -308,6 +380,7 @@ static void on_disconnected(struct bt_conn *conn, uint8_t reason)
 
 	k_work_cancel_delayable(&setup_timeout_work);
 	k_work_cancel_delayable(&ready_work);
+	k_work_cancel_delayable(&signal_work);
 	k_mutex_lock(&conn_lock, K_FOREVER);
 	if (current != NULL) {
 		bt_conn_unref(current);
@@ -316,6 +389,7 @@ static void on_disconnected(struct bt_conn *conn, uint8_t reason)
 	k_mutex_unlock(&conn_lock);
 
 	set_passkey(-1);
+	atomic_set(&signal_weak, false);
 	set_state(BT_STATE_ADVERTISING);
 	link_set_ready(false);
 }

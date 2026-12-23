@@ -18,11 +18,20 @@ build_role phone & p=$!
 wait $w; wait $p
 
 cd "$BSIM_OUT_PATH/bin"
-"$build/watch/zephyr/zephyr.exe" -s="$sim" -d=0 -testid=watch -RealEncryption=1 & a=$!
-"$build/phone/zephyr/zephyr.exe" -s="$sim" -d=1 -testid=phone -RealEncryption=1 & b=$!
-"$build/phone/zephyr/zephyr.exe" -s="$sim" -d=2 -testid=stranger -RealEncryption=1 & c=$!
-./bs_2G4_phy_v1 -s="$sim" -D=3 -sim_length=90e6 >/dev/null & d=$!
+# run <watch test> <path loss in dB>: next to the watch, then at the end of its range
+run() {
+  local id="${sim}_$1" pids=() rc=0
+  "$build/watch/zephyr/zephyr.exe" -s="$id" -d=0 -testid="$1" -RealEncryption=1 & pids+=($!)
+  "$build/phone/zephyr/zephyr.exe" -s="$id" -d=1 -testid=phone -RealEncryption=1 & pids+=($!)
+  "$build/phone/zephyr/zephyr.exe" -s="$id" -d=2 -testid=stranger -RealEncryption=1 & pids+=($!)
+  ./bs_2G4_phy_v1 -s="$id" -D=3 -sim_length=90e6 -argschannel -at="$2" >/dev/null & pids+=($!)
+  for pid in "${pids[@]}"; do wait "$pid" || rc=1; done
+  return $rc
+}
 rc=0
-for pid in $a $b $c $d; do wait "$pid" || rc=1; done
+run watch 60 & near=$!
+run watch_far 92 & far=$!
+wait $near || rc=1
+wait $far || rc=1
 [ $rc = 0 ] && echo "BSIM PASSED" || echo "BSIM FAILED"
 exit $rc
