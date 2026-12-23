@@ -1,255 +1,77 @@
-/**
- * @file display.c
- * @brief LCD Display Driver Implementation
- *
- * This module provides functionality for managing LCD displays in Zephyr RTOS,
- * including initialization, brightness control, and power management.
- *
- * The driver supports:
- * - Display initialization and shutdown
- * - PWM-controlled backlight brightness adjustment
- * - Display blanking control
- *
- * @author Yehuda@YehudaE.net
- */
-
 #include "display/display.h"
+
+#include <errno.h>
+#include <zephyr/device.h>
 #include <zephyr/drivers/display.h>
 #include <zephyr/drivers/pwm.h>
 #include <zephyr/logging/log.h>
+#include <zephyr/sys/util.h>
 
-LOG_MODULE_REGISTER(display, LOG_LEVEL_INF);
+LOG_MODULE_REGISTER(app_display, LOG_LEVEL_INF);
 
-/** @brief Default PWM period for backlight control in nanoseconds */
-#define PWM_PERIOD_NS 50000U
+#define MIN_BRIGHTNESS 5 /* below this the panel looks dead */
 
-/** @brief Default PWM duty cycle (50% brightness) */
-#define PWM_DEFAULT_DUTY_CYCLE_NS 25000U
+static const struct device *const panel = DEVICE_DT_GET(DT_CHOSEN(zephyr_display));
 
-/** @brief Minimum brightness percentage */
-#define MIN_BRIGHTNESS_PERCENT 5U
+#if DT_NODE_EXISTS(DT_ALIAS(pwm_lcd0))
+static const struct pwm_dt_spec backlight = PWM_DT_SPEC_GET(DT_ALIAS(pwm_lcd0));
+#define HAS_BACKLIGHT 1
+#endif
 
-/** @brief Maximum brightness percentage */
-#define MAX_BRIGHTNESS_PERCENT 100U
+static uint8_t brightness = 50;
+static bool powered;
 
-/**
- * @brief Get and validate PWM backlight device
- *
- * @param backlight Pointer to PWM device specification structure
- * @return 0 on success, negative error code on failure
- */
-static int get_backlight_device(struct pwm_dt_spec* backlight)
+static void apply_backlight(void)
 {
-    if (!backlight) {
-        LOG_ERR("Invalid backlight parameter");
-        return -EINVAL;
-    }
+#ifdef HAS_BACKLIGHT
+	uint32_t pulse = powered ? (uint32_t)((uint64_t)backlight.period * brightness / 100) : 0;
+	int err = pwm_set_pulse_dt(&backlight, pulse);
 
-    *backlight = (struct pwm_dt_spec)PWM_DT_SPEC_GET_BY_IDX(DT_CHOSEN(nr_lcd_backlight), 0);
-
-    if (!pwm_is_ready_dt(backlight)) {
-        LOG_ERR("PWM backlight device is not ready");
-        return -ENODEV;
-    }
-
-    return 0;
+	if (err) {
+		LOG_ERR("Backlight failed (%d)", err);
+	}
+#endif
 }
 
-/**
- * @brief Initialize and enable the LCD display
- *
- * This function performs the following operations:
- * 1. Validates display device availability
- * 2. Initializes PWM backlight with default settings
- * 3. Turns off display blanking (enables display)
- *
- * @return 0 on success, positive error code on failure
- */
-int enable_display(void)
+int display_init(void)
 {
-    int ret;
-    const struct device* display_dev;
-    struct pwm_dt_spec backlight;
-
-    LOG_INF("Initializing LCD display...");
-
-    /* Get and validate display device */
-    display_dev = DEVICE_DT_GET(DT_CHOSEN(nr_lcd));
-    if (!device_is_ready(display_dev)) {
-        LOG_ERR("Display device is not ready");
-        return -ENODEV;
-    }
-    LOG_DBG("Display device initialized successfully");
-
-    /* Initialize PWM backlight */
-    ret = get_backlight_device(&backlight);
-    if (ret < 0) {
-        LOG_ERR("Failed to initialize backlight device (ret: %d)", ret);
-        return -ret; /* Convert to positive error code for legacy compatibility */
-    }
-    LOG_DBG("PWM backlight device initialized successfully");
-
-    /* Set initial backlight brightness (50%) */
-    ret = pwm_set_dt(&backlight, PWM_PERIOD_NS, PWM_DEFAULT_DUTY_CYCLE_NS);
-    if (ret < 0) {
-        LOG_ERR("Failed to set initial PWM brightness (ret: %d)", ret);
-        return -ret;
-    }
-    LOG_DBG("Initial PWM brightness configured (50%%)");
-
-    /* Enable display by turning off blanking */
-    ret = display_blanking_off(display_dev);
-    if (ret < 0) {
-        LOG_ERR("Failed to disable display blanking (ret: %d)", ret);
-        return -ret;
-    }
-    LOG_DBG("Display blanking disabled - display is now active");
-
-    LOG_INF("LCD display initialization completed successfully");
-    return 0;
+	if (!device_is_ready(panel)) {
+		LOG_ERR("Panel not ready");
+		return -ENODEV;
+	}
+#ifdef HAS_BACKLIGHT
+	if (!pwm_is_ready_dt(&backlight)) {
+		LOG_ERR("Backlight not ready");
+		return -ENODEV;
+	}
+#endif
+	return 0;
 }
 
-/**
- * @brief Disable and shutdown the LCD display
- *
- * This function performs cleanup operations when shutting down the display:
- * 1. Enables display blanking (turns off display)
- * 2. Sets backlight brightness to minimum
- *
- * @return 0 on success, negative error code on failure
- */
-int disable_display(void)
+void display_set_power(bool on)
 {
-    int ret;
-    const struct device* display_dev;
-    struct pwm_dt_spec backlight;
+	int err;
 
-    LOG_INF("Shutting down LCD display...");
+	if (on == powered) {
+		return;
+	}
+	powered = on;
 
-    /* Get display device */
-    display_dev = DEVICE_DT_GET(DT_CHOSEN(nr_lcd));
-    if (!device_is_ready(display_dev)) {
-        LOG_WRN("Display device not available for shutdown");
-        /* Continue with backlight shutdown anyway */
-    } else {
-        /* Enable blanking to turn off display */
-        ret = display_blanking_on(display_dev);
-        if (ret < 0) {
-            LOG_ERR("Failed to enable display blanking (ret: %d)", ret);
-            return ret;
-        }
-        LOG_DBG("Display blanking enabled");
-    }
-
-    /* Turn off backlight */
-    ret = get_backlight_device(&backlight);
-    if (ret < 0) {
-        LOG_ERR("Failed to get backlight device for shutdown (ret: %d)", ret);
-        return ret;
-    }
-
-    /* Set backlight to minimum (effectively off) */
-    ret = pwm_set_dt(&backlight, PWM_PERIOD_NS, 0);
-    if (ret < 0) {
-        LOG_ERR("Failed to turn off backlight (ret: %d)", ret);
-        return ret;
-    }
-    LOG_DBG("Backlight turned off");
-
-    LOG_INF("LCD display shutdown completed successfully");
-    return 0;
+	/* Panel first when turning on, last when turning off: no flash of old content */
+	if (!on) {
+		apply_backlight();
+	}
+	err = on ? display_blanking_off(panel) : display_blanking_on(panel);
+	if (err && err != -ENOSYS && err != -ENOTSUP) {
+		LOG_ERR("Blanking failed (%d)", err);
+	}
+	if (on) {
+		apply_backlight();
+	}
 }
 
-/**
- * @brief Change display backlight brightness
- *
- * Adjusts the PWM duty cycle to control backlight brightness.
- * The brightness percentage is automatically clamped to valid range.
- *
- * @param perc Brightness percentage (0-100)
- *             Values below 5% are clamped to 5%
- *             Values above 100% are clamped to 100%
- *
- * @return 0 on success, negative error code on failure
- */
-int change_brightness(uint8_t perc)
+void display_set_backlight(uint8_t percent)
 {
-    int ret;
-    struct pwm_dt_spec backlight;
-    uint32_t pulse_ns;
-
-    LOG_DBG("Changing brightness to %u%%", perc);
-
-    /* Get and validate backlight device */
-    ret = get_backlight_device(&backlight);
-    if (ret < 0) {
-        return ret;
-    }
-
-    /* Clamp brightness to valid range */
-    if (perc > MAX_BRIGHTNESS_PERCENT) {
-        perc = MAX_BRIGHTNESS_PERCENT;
-        LOG_WRN("Brightness clamped to maximum (%u%%)", MAX_BRIGHTNESS_PERCENT);
-    }
-    if (perc < MIN_BRIGHTNESS_PERCENT) {
-        perc = MIN_BRIGHTNESS_PERCENT;
-        LOG_WRN("Brightness clamped to minimum (%u%%)", MIN_BRIGHTNESS_PERCENT);
-    }
-
-    /* Calculate PWM pulse width based on percentage */
-    pulse_ns = (PWM_PERIOD_NS * perc) / 100U;
-
-    /* Apply PWM settings */
-    ret = pwm_set_dt(&backlight, PWM_PERIOD_NS, pulse_ns);
-    if (ret < 0) {
-        LOG_ERR("Failed to set PWM brightness (ret: %d)", ret);
-        return ret;
-    }
-
-    LOG_INF("Brightness successfully set to %u%% (pulse: %u ns)", perc, pulse_ns);
-    return 0;
-}
-
-/**
- * @brief Get current display status
- *
- * @return true if display is enabled and ready, false otherwise
- */
-bool is_display_ready(void)
-{
-    const struct device* display_dev = DEVICE_DT_GET(DT_CHOSEN(nr_lcd));
-    struct pwm_dt_spec backlight = PWM_DT_SPEC_GET_BY_IDX(DT_CHOSEN(nr_lcd_backlight), 0);
-
-    return device_is_ready(display_dev) && pwm_is_ready_dt(&backlight);
-}
-
-/**
- * @brief Set display blanking state
- *
- * @param blank true to enable blanking (turn off display), false to disable
- * @return 0 on success, negative error code on failure
- */
-int set_display_blanking(bool blank)
-{
-    int ret;
-    const struct device* display_dev = DEVICE_DT_GET(DT_CHOSEN(nr_lcd));
-
-    if (!device_is_ready(display_dev)) {
-        LOG_ERR("Display device is not ready");
-        return -ENODEV;
-    }
-
-    if (blank) {
-        ret = display_blanking_on(display_dev);
-        LOG_DBG("Display blanking enabled");
-    } else {
-        ret = display_blanking_off(display_dev);
-        LOG_DBG("Display blanking disabled");
-    }
-
-    if (ret < 0) {
-        LOG_ERR("Failed to set display blanking state (ret: %d)", ret);
-    }
-
-    return ret;
+	brightness = CLAMP(percent, MIN_BRIGHTNESS, 100);
+	apply_backlight();
 }

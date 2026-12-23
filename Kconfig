@@ -1,0 +1,10 @@
+mainmenu "YNotificator"
+
+config APP_SIM
+	bool "Simulated phone on the shell"
+	depends on SHELL
+	help
+	  Adds the "phone" shell command, which feeds notifications, calls and
+	  the rest through the real protocol without a phone.
+
+source "Kconfig.zephyr"

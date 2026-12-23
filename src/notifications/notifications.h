@@ -1,92 +1,68 @@
-/**
- * @file notifications.h
- * @brief Notifications Screen Management Header
- *
- * @author Yehuda@YehudaE.net
+/*
+ * In-memory notification store, newest first. Thread safe: the BLE thread
+ * writes, the UI thread reads copies.
  */
-
-#ifndef NOTIFICATIONS_H
-#define NOTIFICATIONS_H
+#ifndef NOTIFICATIONS_H_
+#define NOTIFICATIONS_H_
 
 #include <stdbool.h>
 #include <stdint.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+#define NOTIF_MAX         30
+#define NOTIF_MAX_ACTIONS 3
 
-// Connection status enum
-typedef enum {
-    CONN_CONNECTED, // Green
-    CONN_WEAK_SIGNAL, // Yellow
-    CONN_CONNECTING, // Blue
-    CONN_DISCONNECTED // Red
-} connection_status_t;
+enum notif_category {
+	NOTIF_CAT_OTHER,
+	NOTIF_CAT_MESSAGE,
+	NOTIF_CAT_EMAIL,
+	NOTIF_CAT_SOCIAL,
+	NOTIF_CAT_CALENDAR,
+	NOTIF_CAT_CALL,
+	NOTIF_CAT_ALARM,
+	NOTIF_CAT_COUNT,
+};
 
-/**
- * @brief Create the main notification screen
- *
- * This function creates the complete notification UI including:
- * - Top bar with time and connection status
- * - App info and notification content
- * - Touch gesture handlers
- * - Sample notifications for testing
- */
-void create_notification_screen(void);
+struct notif_action {
+	char title[24];
+	bool is_reply;
+};
 
-/**
- * @brief Update connection status indicator
- *
- * @param status Connection status to display
- */
-void notifications_update_connection_status(connection_status_t status);
+struct notification {
+	uint32_t id;
+	uint32_t time; /* UTC epoch, seconds */
+	uint8_t category;
+	uint8_t action_count;
+	bool priority;
+	bool silent;
+	bool read;
+	bool hidden; /* deletion pending, can still be undone */
+	bool synced; /* seen during the sync in progress */
+	char app[32];
+	char title[64];
+	char text[384];
+	struct notif_action actions[NOTIF_MAX_ACTIONS];
+};
 
-/**
- * @brief Update time display
- *
- * @param time_str Time string in HH:MM format
- */
-void notifications_update_time(const char* time_str);
+enum notif_result {
+	NOTIF_ADDED,     /* new or changed: worth an alert */
+	NOTIF_UNCHANGED, /* the same content was already stored */
+};
 
-/**
- * @brief Add a new notification
- *
- * @param app_name Name of the app (max 31 chars)
- * @param sender Sender name (max 63 chars)
- * @param content Notification content (max 255 chars)
- * @param timestamp Time string (max 15 chars)
- */
-void notifications_add_notification(const char* app_name, const char* sender,
-    const char* content, const char* timestamp);
+enum notif_result notif_store_put(const struct notification *n);
+bool notif_store_remove(uint32_t id);
+void notif_store_clear(void);
 
-/**
- * @brief Clear all notifications
- */
-void notifications_clear_all(void);
+/* Everything not received between begin and end is gone from the phone */
+void notif_store_sync_begin(void);
+void notif_store_sync_end(void);
 
-/**
- * @brief Get count of unread notifications
- *
- * @return Number of unread notifications
- */
-int notifications_get_unread_count(void);
+/* Only visible (not hidden) entries are counted and indexed */
+int notif_store_count(void);
+int notif_store_unread(void);
+bool notif_store_get(int index, struct notification *out);
+int notif_store_index_of(uint32_t id);
 
-/**
- * @brief Handle internal timers (call in main loop)
- *
- * This handles delete timeout functionality
- */
-void notifications_handle_timers(void);
+void notif_store_mark_read(uint32_t id);
+bool notif_store_set_hidden(uint32_t id, bool hidden);
 
-/**
- * @brief Demo function for testing status changes
- *
- * Optional function for testing different UI states
- */
-void demo_status_changes(void);
-
-#ifdef __cplusplus
-}
-#endif
-
-#endif /* NOTIFICATIONS_H */
+#endif /* NOTIFICATIONS_H_ */
