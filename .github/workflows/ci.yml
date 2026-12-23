@@ -54,7 +54,7 @@ jobs:
         working-directory: ynotificator
         run: |
           west blobs fetch hal_espressif
-          west build -d build
+          west build -b esp32s3_touch_lcd_1_28/esp32s3/procpu -d build
       - uses: actions/upload-artifact@v4
         if: always()
         with:

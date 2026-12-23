@@ -71,7 +71,6 @@ ignored, so fields can be added without a new version.
 | `82` | DISMISS | ID, REVISION that the user saw. The phone keeps a newer one |
 | `83` | DISMISS_ALL, only what the watch was shown | |
 | `84` | FIND_PHONE, always answered with PHONE_STATUS | ON |
-| `85` | SYNC_REQUEST | |
 | `86` | MEDIA_KEY | KEY: 0 play/pause, 1 next, 2 previous, 3 volume up, 4 volume down |
 | `87` | ACTION | ID, INDEX of the action |
 | `88` | REPLY | ID, INDEX of the action, KEY: index of the quick reply |

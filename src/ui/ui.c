@@ -97,7 +97,7 @@ void ui_set_text(lv_obj_t *label, const char *text)
 
 void ui_set_phone_text(lv_obj_t *label, const char *text)
 {
-	static char fixed[512];
+	static char fixed[BIDI_PROTECTED_SIZE(sizeof(((struct notification *)0)->text))];
 
 	bidi_protect_numbers(fixed, sizeof(fixed), text);
 	ui_set_text(label, fixed);

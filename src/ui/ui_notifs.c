@@ -180,13 +180,18 @@ static void commit_delete(void)
 	}
 }
 
-static void on_delete_timer(lv_timer_t *timer)
+static void show_waiting_hint(void)
 {
-	commit_delete();
 	if (hint_waiting) {
 		hint_waiting = false;
 		ui_notifs_hint_new();
 	}
+}
+
+static void on_delete_timer(lv_timer_t *timer)
+{
+	commit_delete();
+	show_waiting_hint();
 }
 
 static void undo_delete(void)
@@ -199,6 +204,7 @@ static void undo_delete(void)
 	has_pending = false;
 	notif_store_set_hidden(pending_delete, false);
 	show_index(MAX(notif_store_index_of(pending_delete), 0));
+	show_waiting_hint();
 }
 
 static void delete_shown(void)
@@ -224,9 +230,7 @@ static void delete_shown(void)
 
 void ui_notifs_leave(void)
 {
-	if (has_pending) {
-		ui_toast_hide();
-	}
+	ui_toast_hide(); /* the undo and the hint belong to this page */
 	commit_delete();
 	hint_waiting = false;
 	has_target = false;
@@ -285,6 +289,25 @@ static void on_delete(lv_event_t *e)
 	delete_shown();
 }
 
+static void on_delete_all_picked(int index)
+{
+	if (index != 0) {
+		return;
+	}
+	if (link_dismiss_all() != 0) {
+		ui_toast(T("Phone not connected", "הטלפון לא מחובר"), 1500, NULL);
+	}
+}
+
+static void on_delete_long(lv_event_t *e)
+{
+	const char *choices[] = {T("Delete all", "מחק הכול"), T("Cancel", "ביטול")};
+
+	lv_indev_wait_release(lv_indev_active()); /* or it is also a click */
+	has_target = false;
+	ui_menu_open(choices, ARRAY_SIZE(choices), on_delete_all_picked);
+}
+
 static void on_gesture(lv_event_t *e)
 {
 	switch (ui_gesture()) {
@@ -315,6 +338,7 @@ lv_obj_t *ui_notifs_create(void)
 	lv_obj_t *page = ui_page_create();
 	lv_obj_t *header;
 	lv_obj_t *buttons;
+	lv_obj_t *button;
 
 	lv_obj_add_event_cb(page, on_gesture, LV_EVENT_GESTURE, NULL);
 	lv_obj_add_event_cb(page, on_loaded, LV_EVENT_SCREEN_LOAD_START, NULL);
@@ -374,7 +398,8 @@ lv_obj_t *ui_notifs_create(void)
 	lv_obj_set_flex_align(buttons, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER,
 			      LV_FLEX_ALIGN_CENTER);
 	btn_actions = ui_round_button(buttons, LV_SYMBOL_LIST, 38, C_ACCENT, on_actions, NULL);
-	ui_round_button(buttons, LV_SYMBOL_TRASH, 38, C_CARD, on_delete, NULL);
+	button = ui_round_button(buttons, LV_SYMBOL_TRASH, 38, C_CARD, on_delete, NULL);
+	lv_obj_add_event_cb(button, on_delete_long, LV_EVENT_LONG_PRESSED, NULL);
 
 	return page;
 }

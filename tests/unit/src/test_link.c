@@ -225,6 +225,31 @@ ZTEST(link, test_forgetting_the_phone_leaves_nothing_of_it)
 	zassert_equal(sent[0][1], EVT_HELLO);
 }
 
+ZTEST(link, test_what_was_not_sent_changes_nothing)
+{
+	build_notify(7, 0, "a");
+	msg_send(&m, 20);
+	msg_begin(&m, CMD_CALL);
+	msg_u32(&m, TAG_ID, 3);
+	msg_u8(&m, TAG_ON, 1);
+	msg_send(&m, 20);
+
+	transport_error = -ENOBUFS;
+	zassert_not_ok(link_call_action(CALL_DECLINE));
+	zassert_not_ok(link_media_key(MEDIA_NEXT));
+	zassert_not_ok(link_find_phone(true));
+	zassert_not_ok(link_dismiss_all());
+	link_get_state(&st);
+	zassert_true(st.call_active, "it still rings");
+	zassert_false(st.finding_phone);
+	zassert_equal(notif_store_count(), 1);
+
+	transport_error = 0;
+	zassert_ok(link_dismiss_all());
+	zassert_equal(sent[0][1], EVT_DISMISS_ALL);
+	zassert_equal(notif_store_count(), 0);
+}
+
 ZTEST(link, test_failed_reply_and_action_are_reported)
 {
 	zassert_ok(link_reply(1, 0, 0));

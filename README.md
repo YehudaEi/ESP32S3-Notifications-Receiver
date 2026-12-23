@@ -37,6 +37,7 @@ and an Android app that feeds it over Bluetooth Low Energy.
 | | swipe up at the end of the text | delete, with undo |
 | | swipe down | back to the clock |
 | | list button | actions and replies |
+| | hold the bin | delete all |
 
 ## Install
 

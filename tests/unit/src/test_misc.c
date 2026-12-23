@@ -56,3 +56,18 @@ ZTEST(misc, test_battery_curve)
 		zassert_true(battery_mv_to_percent(mv) <= battery_mv_to_percent(mv + 1));
 	}
 }
+
+ZTEST(misc, test_protected_text_always_fits)
+{
+	static char text[384];
+	static char out[BIDI_PROTECTED_SIZE(sizeof(text))];
+	size_t n = 0;
+
+	n += sprintf(text, "א");
+	while (n + 3 < sizeof(text)) {
+		n += sprintf(&text[n], "+1");
+	}
+	strcpy(&text[n], "!");
+	bidi_protect_numbers(out, sizeof(out), text);
+	zassert_equal(out[strlen(out) - 1], '!', "the end was cut");
+}

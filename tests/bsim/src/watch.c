@@ -77,6 +77,19 @@ static void test_watch(void)
 	TEST_ASSERT(strcmp(n.title, TEST_TITLE) == 0);
 	TEST_ASSERT(strcmp(n.text, TEST_TEXT) == 0, "got %s", n.text);
 
+	/* The phone is about to leave. The UI thread must not wait for the radio */
+	int64_t start = k_uptime_get();
+	int failed = 0;
+
+	for (int i = 0; i < 40; i++) {
+		failed += link_media_key(MEDIA_VOLUME_UP) != 0;
+	}
+	TEST_ASSERT(k_uptime_get() - start < 100, "sending blocked for %lld ms",
+		    k_uptime_get() - start);
+	TEST_ASSERT(failed > 0 && failed < 40, "%d of 40 failed", failed);
+	k_msleep(500);
+	TEST_ASSERT(link_media_key(MEDIA_VOLUME_UP) == 0, "the buffers did not come back");
+
 	/* 4. Deleted out of range: the phone hears about it on reconnection */
 	WAIT(bluetooth_state() == BT_STATE_ADVERTISING, "disconnected");
 	for (int i = 0; i < TEST_DISMISSED; i++) {

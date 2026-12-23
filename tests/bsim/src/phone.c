@@ -298,6 +298,18 @@ static void test_phone(void)
 	connect();
 	TEST_ASSERT(write(rx_handle, clear, sizeof(clear)) != 0, "unpaired write accepted");
 
+	/* A device without a screen or keyboard would pair without any code */
+	bt_conn_auth_cb_register(NULL);
+	bt_conn_set_security(conn, BT_SECURITY_L2);
+	TAKE(&pair_fail_sem, "pairing without a code refused");
+	bt_conn_auth_cb_register(&auth_cb);
+	if (conn != NULL) {
+		disconnect();
+	}
+	k_sem_reset(&disconnected_sem);
+	k_sem_reset(&secure_sem);
+	connect();
+
 	wrong_code = true;
 	TEST_ASSERT(bt_conn_set_security(conn, BT_SECURITY_L4) == 0);
 	TAKE(&pair_fail_sem, "wrong code rejected");

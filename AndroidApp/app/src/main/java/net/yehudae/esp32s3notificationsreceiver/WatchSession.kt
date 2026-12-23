@@ -42,7 +42,8 @@ interface Phone {
     fun runAction(id: Int, index: Int)
     fun reply(id: Int, index: Int, text: String)
     fun mediaKey(key: MediaKey)
-    fun callAction(id: Int, action: CallAction)
+    /** False when the phone could not do it. */
+    fun callAction(id: Int, action: CallAction): Boolean
     fun findPhone(on: Boolean)
 }
 
@@ -50,18 +51,24 @@ interface Phone {
  * Decides what is sent to the watch and what its events do. It knows nothing
  * about Bluetooth or Android, and is called from one thread only.
  */
-class WatchSession(private val phone: Phone, private val send: (ByteArray) -> Unit) {
+class WatchSession(
+    private val phone: Phone,
+    /** Calls the second argument once the watch has the whole message, if it ever does. */
+    private val sendTracked: (ByteArray, () -> Unit) -> Unit,
+) {
 
     var ready = false
         private set
 
-    /** The revision that the watch was last told, by id. Survives a disconnection on purpose. */
-    private val shown = HashMap<Int, Int>()
+    private class Shown(val revision: Int, val actions: List<NotificationAction>)
+
+    /** What the watch was last told, by id. Survives a disconnection on purpose. */
+    private val shown = HashMap<Int, Shown>()
 
     /** Deleted on the watch, while the phone may still list it. */
     private val dismissed = HashMap<Int, Int>()
 
-    /** Deserved an alert, but the watch was out of range. */
+    /** Deserves an alert that the watch has not received yet: out of range, or on the way. */
     private val missed = HashMap<Int, Int>()
 
     /** Arrived before the notifications could be read. */
@@ -80,25 +87,34 @@ class WatchSession(private val phone: Phone, private val send: (ByteArray) -> Un
         when (event) {
             is WatchEvent.Hello -> onHello(event)
             is WatchEvent.Dismiss -> dismiss(event)
-            is WatchEvent.DismissAll -> 
-                shown.toMap().forEach { (id, seen) -> dismiss(WatchEvent.Dismiss(id, seen)) }
+            is WatchEvent.DismissAll ->
+                shown.toMap().forEach { (id, seen) -> dismiss(WatchEvent.Dismiss(id, seen.revision)) }
             is WatchEvent.FindPhone -> {
                 /* Always answered: when it cannot ring, the watch has to know */
                 sentStatus = null
                 phone.findPhone(event.on)
                 statusChanged()
             }
-            is WatchEvent.SyncRequest -> if (ready) sync()
             is WatchEvent.Media -> phone.mediaKey(event.key)
-            is WatchEvent.Action -> phone.runAction(event.id, event.index)
-            is WatchEvent.Reply ->
-                sentReplies.getOrNull(event.reply)?.let { phone.reply(event.id, event.index, it) }
+            is WatchEvent.Action -> if (hasSameActions(event.id)) phone.runAction(event.id, event.index)
+            is WatchEvent.Reply -> sentReplies.getOrNull(event.reply)?.let {
+                if (hasSameActions(event.id)) phone.reply(event.id, event.index, it)
+            }
             is WatchEvent.Call -> {
-                handledCall = event.id
-                phone.callAction(event.id, event.action)
+                /* When it did not work the call goes back to the watch, still ringing */
+                if (phone.callAction(event.id, event.action)) handledCall = event.id
+                else sentCall = null
+                if (ready) sendCall()
             }
         }
     }
+
+    /** The index of an action means something only in the list that the watch was sent. */
+    private fun hasSameActions(id: Int) = shown[id].let { sent ->
+        sent != null && sent.actions == phone.notifications()?.find { it.id == id }?.actions
+    }
+
+    private fun send(message: ByteArray) = sendTracked(message) {}
 
     fun onDisconnected() {
         ready = false
@@ -125,6 +141,7 @@ class WatchSession(private val phone: Phone, private val send: (ByteArray) -> Un
         val quiet = phone.isQuiet()
         val present = list.map { it.id }.toSet()
         dismissed.keys.retainAll(present)
+        missed.keys.retainAll(present)
         shown.clear()
         send(MessageBuilder(Protocol.Cmd.SYNC_BEGIN).build())
         list.filter { dismissed[it.id] != it.revision }
@@ -133,7 +150,6 @@ class WatchSession(private val phone: Phone, private val send: (ByteArray) -> Un
             .forEach {
                 sendNotification(it.copy(silent = quiet || missed[it.id] != it.revision))
             }
-        missed.clear()
         send(MessageBuilder(Protocol.Cmd.SYNC_END).build())
     }
 
@@ -145,7 +161,7 @@ class WatchSession(private val phone: Phone, private val send: (ByteArray) -> Un
             return
         }
         val current = list.find { it.id == id }
-        val seen = event.revision ?: shown[id]
+        val seen = event.revision ?: shown[id]?.revision
         shown.remove(id)
         if (current == null) return
         /* It changed while the watch was away: the user deleted the old text and
@@ -160,11 +176,8 @@ class WatchSession(private val phone: Phone, private val send: (ByteArray) -> Un
         if (dismissed[n.id] == n.revision) return
         dismissed.remove(n.id)
         val silent = n.silent || (n.alertOnce && n.id in shown)
-        when {
-            ready -> sendNotification(n.copy(silent = silent))
-            silent -> missed.computeIfPresent(n.id) { _, _ -> n.revision }
-            else -> missed[n.id] = n.revision
-        }
+        if (!silent || n.id in missed) missed[n.id] = n.revision
+        if (ready) sendNotification(n.copy(silent = silent))
     }
 
     fun notificationRemoved(id: Int) {
@@ -181,8 +194,8 @@ class WatchSession(private val phone: Phone, private val send: (ByteArray) -> Un
     }
 
     private fun sendNotification(n: WatchNotification) {
-        shown[n.id] = n.revision
-        send(encode(n))
+        shown[n.id] = Shown(n.revision, n.actions)
+        sendTracked(encode(n)) { missed.remove(n.id, n.revision) }
     }
 
     fun statusChanged() {

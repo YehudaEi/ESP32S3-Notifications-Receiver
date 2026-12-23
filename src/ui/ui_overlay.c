@@ -10,6 +10,7 @@ static lv_obj_t *pairing_label;
 static lv_obj_t *call;
 static lv_obj_t *call_name;
 static lv_obj_t *call_app;
+static bool call_failed;
 static lv_obj_t *find;
 static lv_obj_t *find_label;
 static lv_obj_t *menu;
@@ -44,7 +45,9 @@ static lv_obj_t *overlay(lv_color_t color)
 
 static void on_call_button(lv_event_t *e)
 {
-	link_call_action((enum call_action)(uintptr_t)lv_event_get_user_data(e));
+	if (link_call_action((enum call_action)(uintptr_t)lv_event_get_user_data(e)) != 0) {
+		call_failed = true; /* the call stays, and a toast would be under it */
+	}
 }
 
 static void create_call(void)
@@ -224,7 +227,7 @@ void ui_toast_hide(void)
 static void on_toast_gesture(lv_event_t *e)
 {
 	ui_toast_hide();
-	lv_obj_send_event(lv_screen_active(), LV_EVENT_GESTURE, NULL);
+	lv_obj_send_event(menu != NULL ? menu : lv_screen_active(), LV_EVENT_GESTURE, NULL);
 }
 
 static void create_toast(void)
@@ -276,7 +279,9 @@ void ui_overlay_refresh(void)
 	ui_set_visible(pairing, passkey >= 0);
 
 	ui_set_phone_text(call_name, phone.call_name);
-	ui_set_phone_text(call_app, phone.call_app);
+	call_failed = call_failed && phone.call_active;
+	ui_set_phone_text(call_app, call_failed ? T("Not sent", "לא נשלח") : phone.call_app);
+	lv_obj_set_style_text_color(call_app, call_failed ? C_YELLOW : C_MUTED, 0);
 	ui_set_visible(call, phone.call_active);
 
 	ui_set_text(find_label, T("I'm here!", "אני כאן!"));
