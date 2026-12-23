@@ -17,6 +17,8 @@ enum ui_event {
 	UI_EVT_BATTERY = BIT(9),
 	UI_EVT_BUTTON = BIT(10),
 	UI_EVT_MOTION = BIT(11),   /* lights the screen, but nobody has to be looking */
+	UI_EVT_ANSWER_SENT = BIT(13), /* the reply or action reached the phone */
+	UI_EVT_ANSWER_LOST = BIT(14),
 	UI_EVT_ALERT_PRIORITY = BIT(12), /* with UI_EVT_ALERT: also in do not disturb */
 };
 

@@ -29,6 +29,7 @@ class WatchSessionTest {
         override fun mediaKey(key: MediaKey) { calls += "media $key" }
         override fun callAction(id: Int, action: CallAction) = canCall.also { calls += "call $id $action" }
         override fun findPhone(on: Boolean) { calls += "find $on" }
+        override fun watchFound() { calls += "found" }
     }
 
     private val phone = FakePhone()
@@ -317,5 +318,12 @@ class WatchSessionTest {
         session.onEvent(WatchEvent.Action(1, 0))
         session.onEvent(WatchEvent.Reply(1, 0, 0))
         assertEquals(1, phone.calls.size)
+    }
+
+    @Test
+    fun stoppingTheSearchOnTheWatchReachesTheApp() {
+        connect()
+        session.onEvent(Protocol.parseEvent(byteArrayOf(0xc0.toByte(), 0x85.toByte()))!!)
+        assertEquals(listOf("found"), phone.calls)
     }
 }

@@ -16,8 +16,6 @@ import tempfile
 import threading
 import time
 
-ZOOM = 2  # CONFIG_SDL_DISPLAY_ZOOM_PCT=200
-
 
 class Simulator:
     def __init__(self, exe, out):
@@ -33,53 +31,51 @@ class Simulator:
         self.env = dict(os.environ, DISPLAY=display, SDL_RENDER_DRIVER="software")
         self.flash = tempfile.NamedTemporaryFile(suffix=".bin")
         self.log = ""
+        self.marks = 0
         self.proc = subprocess.Popen(
             [exe, f"--flash={self.flash.name}", "--flash_erase"], env=self.env,
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         threading.Thread(target=self._read, daemon=True).start()
-        time.sleep(1.5)
-        ids = self._x("search", "--onlyvisible", "--name", ".*").split()
+        self.wait(1.5)
+        ids = subprocess.run(["xdotool", "search", "--onlyvisible", "--name", ".*"], env=self.env,
+                             check=True, capture_output=True, text=True).stdout.split()
         self.window = ids[-1]
 
     def _read(self):
         while chunk := self.proc.stdout.read1(4096):
             self.log += re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", chunk.decode(errors="replace"))
 
-    def _x(self, *args):
-        return subprocess.run(["xdotool", *args], env=self.env, check=True,
-                              capture_output=True, text=True).stdout
+    def wait(self, seconds):
+        """In the time of the watch, which falls behind on a busy computer"""
+        self.marks += 1
+        self._type(f"phone wait {int(seconds * 1000)} {self.marks}")
+        deadline = time.time() + 60 + 10 * seconds
+        while f"waited {self.marks}\r" not in self.log and f"waited {self.marks}\n" not in self.log:
+            if time.time() > deadline or self.proc.poll() is not None:
+                raise RuntimeError("the watch does not answer")
+            time.sleep(0.01)
 
-    def _move(self, x, y):
-        self._x("mousemove", "--window", self.window, str(int(x * ZOOM)), str(int(y * ZOOM)))
+    def _type(self, line):
+        self.proc.stdin.write(line.encode() + b"\n")
+        self.proc.stdin.flush()
 
     def shell(self, line, wait=0.6):
         start = len(self.log)
-        self.proc.stdin.write(line.encode() + b"\n")
-        self.proc.stdin.flush()
-        time.sleep(wait)
+        self._type(line)
+        self.wait(wait)
         return self.log[start:]
 
     def tap(self, x, y, wait=0.6):
         return self.press(x, y, 0.12, wait)
 
     def press(self, x, y, seconds, wait=0.6):
-        start = len(self.log)
-        self._move(x, y)
-        self._x("mousedown", "1")
-        time.sleep(seconds)
-        self._x("mouseup", "1")
-        time.sleep(wait)
-        return self.log[start:]
+        return self.swipe(x, y, x, y, wait, seconds)
 
-    def swipe(self, x1, y1, x2, y2, wait=0.8):
-        steps = 8
-        self._move(x1, y1)
-        self._x("mousedown", "1")
-        for i in range(1, steps + 1):
-            self._move(x1 + (x2 - x1) * i / steps, y1 + (y2 - y1) * i / steps)
-            time.sleep(0.02)
-        self._x("mouseup", "1")
-        time.sleep(wait)
+    def swipe(self, x1, y1, x2, y2, wait=0.8, seconds=0.16):
+        start = len(self.log)
+        self._type(f"phone touch {x1} {y1} {x2} {y2} {int(seconds * 1000)}")
+        self.wait(wait)
+        return self.log[start:]
 
     def shot(self, name):
         subprocess.run(["import", "-window", self.window, f"{self.out}/{name}.png"],
@@ -135,7 +131,7 @@ def tour(s):
     check("undo brings it back", holds(3, 1))
     s.tap(145, 209, wait=0.1)
     start = len(s.log)
-    time.sleep(4.6)
+    s.wait(4.6)
     check("a delete reaches the phone after the undo time",
           "82 01 04 00 01 00 00 00" in clean(s.log[start:]))
     s.swipe(*DOWN)
@@ -207,7 +203,7 @@ def tour(s):
     start = len(s.log)
     s.tap(145, 209)
     s.shell('phone update 1 "written after the delete"')
-    time.sleep(4.6)
+    s.wait(4.6)
     check("a new message survives the delete of the old one",
           "id=1 read=0 Chat | Update" in s.shell("phone list")
           and "82 01" not in clean(s.log[start:]))
@@ -264,6 +260,14 @@ def tour(s):
     s.shot("28-all-clear")
     s.swipe(*DOWN)
 
+    # Opened from the clock: the newest, whatever arrived while it was closed
+    s.shell("phone demo")
+    s.shell('phone notify Chat Silent "one" 2')
+    s.shell('phone notify Chat Newest "two" 2')
+    s.swipe(*UP)
+    check("the list opens on the newest", "read=1 Chat | Newest" in s.shell("phone list"))
+    s.swipe(*DOWN)
+
     # The screen stays on, and nobody is there
     s.swipe(*DOWN)
     for _ in range(3):
@@ -271,7 +275,7 @@ def tour(s):
     s.shot("19-screen-always-on")
     s.swipe(*UP)
     s.shell("phone demo")
-    time.sleep(31)
+    s.wait(31)
     s.shell('phone notify Chat First "one"')
     s.shell('phone notify Chat Second "two"')
     s.shell("phone motion")
@@ -282,6 +286,14 @@ def tour(s):
     out = s.shell("phone list")
     check("the page shows the last of two alerts",
           "read=0 Chat | First" in out and "read=1 Chat | Second" in out)
+    s.swipe(*DOWN)
+    s.shell("phone demo")
+    s.wait(31)
+    s.shell('phone notify Chat Silent "newer" 2')
+    s.shell('phone update 1 "older, and alerts"')
+    s.tap(120, 45)
+    out = s.shell("phone list")
+    check("an alert opens what alerted", "read=0 Chat | Silent" in out and "read=1 Chat | Update" in out)
     s.swipe(*DOWN)
 
     s.shell("phone language he")

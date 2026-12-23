@@ -1,6 +1,7 @@
 #ifndef STUBS_H_
 #define STUBS_H_
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -11,6 +12,8 @@ extern uint8_t sent[32][20];
 extern size_t sent_len[32];
 extern int sent_count;
 extern int transport_error;
+extern bool transport_loses; /* accepted, and the link breaks before it arrives */
+extern uint32_t last_sent_token;
 extern int sent_room; /* how many more events can be sent before the buffers run out */
 extern uint32_t posted;
 

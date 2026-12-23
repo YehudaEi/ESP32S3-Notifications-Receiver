@@ -120,7 +120,9 @@ class NotificationReader(private val context: Context, private val settings: App
         val text = extras.text(Notification.EXTRA_BIG_TEXT)
             .ifBlank { lines.orEmpty().joinToString("\n") }
             .ifBlank { extras.text(Notification.EXTRA_TEXT) }
-        return Content(title, text)
+        /* Posted again to alert again, like a doorbell: the phone rings, so the watch too */
+        val again = n.flags and Notification.FLAG_ONLY_ALERT_ONCE == 0
+        return Content(title, text, time = if (again) n.`when` else 0)
     }
 
     private fun category(sbn: StatusBarNotification): Category =

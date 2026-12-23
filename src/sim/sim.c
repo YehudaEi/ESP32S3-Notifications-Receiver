@@ -8,6 +8,8 @@
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
+#include <zephyr/device.h>
+#include <zephyr/input/input.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/shell/shell.h>
@@ -163,7 +165,7 @@ static int cmd_update(const struct shell *sh, size_t argc, char **argv)
 {
 	uint32_t id = strtoul(argv[1], NULL, 0);
 
-	notify(id, DEMO_EPOCH + ++next_id, NOTIF_CAT_MESSAGE, 0, "Chat", "Update", argv[2], true);
+	notify(id, DEMO_EPOCH + 1, NOTIF_CAT_MESSAGE, 0, "Chat", "Update", argv[2], true);
 	return 0;
 }
 
@@ -182,6 +184,44 @@ static int cmd_language(const struct shell *sh, size_t argc, char **argv)
 	finish();
 	return 0;
 }
+
+/* On the shell thread, below the UI thread: it returns when the UI has caught up */
+static int cmd_wait(const struct shell *sh, size_t argc, char **argv)
+{
+	k_msleep(atoi(argv[1]));
+	shell_print(sh, "waited %s", argv[2]);
+	return 0;
+}
+
+#if DT_HAS_CHOSEN(zephyr_touch)
+static void touch(int x, int y, bool on)
+{
+	const struct device *dev = DEVICE_DT_GET(DT_CHOSEN(zephyr_touch));
+
+	input_report_abs(dev, INPUT_ABS_X, x, false, K_FOREVER);
+	input_report_abs(dev, INPUT_ABS_Y, y, false, K_FOREVER);
+	input_report_key(dev, INPUT_BTN_TOUCH, on, true, K_FOREVER);
+}
+
+/* A finger that lasts as long as it should also when the computer is too busy */
+static int cmd_touch(const struct shell *sh, size_t argc, char **argv)
+{
+	const int steps = 8;
+	int v[5];
+
+	for (int i = 0; i < 5; i++) {
+		v[i] = atoi(argv[i + 1]);
+	}
+	touch(v[0], v[1], true);
+	for (int i = 1; i <= steps; i++) {
+		k_msleep(v[4] / steps);
+		touch(v[0] + (v[2] - v[0]) * i / steps, v[1] + (v[3] - v[1]) * i / steps, true);
+	}
+	k_msleep(20);
+	touch(v[2], v[3], false);
+	return 0;
+}
+#endif
 
 static int cmd_motion(const struct shell *sh, size_t argc, char **argv)
 {
@@ -233,6 +273,10 @@ SHELL_STATIC_SUBCMD_SET_CREATE(phone_cmds,
 	SHELL_CMD_ARG(update, NULL, "<id> <text> - new content for one", cmd_update, 3, 0),
 	SHELL_CMD_ARG(remove, NULL, "<id> - read on the phone", cmd_remove, 2, 0),
 	SHELL_CMD_ARG(language, NULL, "<he|en>", cmd_language, 2, 0),
+	SHELL_CMD_ARG(wait, NULL, "<ms> <mark> - for scripts/simulator.py", cmd_wait, 3, 0),
+#if DT_HAS_CHOSEN(zephyr_touch)
+	SHELL_CMD_ARG(touch, NULL, "<x1> <y1> <x2> <y2> <ms>", cmd_touch, 6, 0),
+#endif
 	SHELL_CMD_ARG(motion, NULL, "The watch moved", cmd_motion, 1, 0),
 	SHELL_CMD_ARG(link, NULL, "<on|off> - off: events fail to send", cmd_link, 2, 0),
 	SHELL_CMD_ARG(call, NULL, "[name] - without a name the call ends", cmd_call, 1, 1),
@@ -253,12 +297,15 @@ static int cmd_pair(const struct shell *sh, size_t argc, char **argv)
 }
 SHELL_CMD_REGISTER(pair, NULL, "[code] - show or hide the pairing screen", cmd_pair);
 
-int transport_send(const uint8_t *data, size_t len)
+int transport_send(const uint8_t *data, size_t len, uint32_t token)
 {
 	if (!link_up) {
 		return -ENOTCONN;
 	}
 	LOG_HEXDUMP_INF(&data[1], len - 1, "event to phone");
+	if (token != 0) {
+		link_delivered(token);
+	}
 	return 0;
 }
 

@@ -117,29 +117,29 @@ void ui_notifs_refresh(void)
 {
 	check_target();
 
-	int index = has_shown ? notif_store_index_of(shown.id) : 0;
+	/* Opened from the watch face it starts from the newest, whatever came meanwhile */
+	int index = has_shown && ui_current_page() == PAGE_NOTIFS
+			    ? notif_store_index_of(shown.id)
+			    : 0;
 
 	show_index(MAX(index, 0));
 }
 
-void ui_notifs_show_latest(void)
-{
-	has_target = false;
-	ui_menu_close();
-	show_index(0);
-}
-
-void ui_notifs_show_priority(void)
+void ui_notifs_show_alert(void)
 {
 	static struct notification n;
+	int index = 0;
 
+	has_target = false;
+	ui_menu_close();
+	/* Not always the first: after a sync, silent ones may be newer */
 	for (int i = 0; notif_store_get(i, &n); i++) {
-		if (n.priority && !n.read) {
-			show_index(i);
-			return;
+		if (!n.read && !n.silent && (n.priority || !app_settings.dnd)) {
+			index = i;
+			break;
 		}
 	}
-	show_index(0);
+	show_index(index);
 }
 
 void ui_notifs_hint_new(void)
@@ -148,7 +148,7 @@ void ui_notifs_hint_new(void)
 		hint_waiting = true; /* the undo is more urgent */
 		return;
 	}
-	ui_toast(T("New notification", "התראה חדשה"), 2500, ui_notifs_show_latest);
+	ui_toast(T("New notification", "התראה חדשה"), 2500, ui_notifs_show_alert);
 }
 
 static void step(int delta)
@@ -245,7 +245,7 @@ static void on_reply_picked(int index)
 	int err = link_reply(target.id, picked_action, index);
 
 	has_target = false;
-	ui_toast(err ? T("Not sent", "לא נשלח") : T("Reply sent", "התשובה נשלחה"), 1500, NULL);
+	ui_toast(err ? T("Not sent", "לא נשלח") : T("Sending...", "שולח..."), 6000, NULL);
 }
 
 static void on_action_picked(int index)
@@ -269,7 +269,7 @@ static void on_action_picked(int index)
 	int err = link_action(target.id, index);
 
 	has_target = false;
-	ui_toast(err ? T("Not sent", "לא נשלח") : T("Sent to phone", "נשלח לטלפון"), 1500, NULL);
+	ui_toast(err ? T("Not sent", "לא נשלח") : T("Sending...", "שולח..."), 6000, NULL);
 }
 
 static void on_actions(lv_event_t *e)

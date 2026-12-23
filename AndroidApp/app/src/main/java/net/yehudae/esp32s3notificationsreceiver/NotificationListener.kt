@@ -1,5 +1,6 @@
 package net.yehudae.esp32s3notificationsreceiver
 
+import android.app.ActivityOptions
 import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -7,10 +8,14 @@ import android.app.RemoteInput
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.telecom.TelecomManager
 import android.util.Log
 
 /** The only access to the phone's notifications. Android runs its callbacks on the main thread. */
@@ -91,6 +96,22 @@ class NotificationListener : NotificationListenerService() {
         return fire(intent)
     }
 
+    /**
+     * Whether this is a call of the phone itself, which is all that [TelecomManager] can
+     * answer or end. For another app it would hang up a phone call in the background.
+     * The screen of an incoming call is not always from the dialer app, but it is always
+     * a part of the system.
+     */
+    fun isPhoneCall(id: Int): Boolean {
+        val pkg = find(id)?.packageName ?: return false
+        val telecom = getSystemService(Context.TELECOM_SERVICE) as TelecomManager
+        return pkg == telecom.defaultDialerPackage || try {
+            packageManager.getApplicationInfo(pkg, 0).flags and ApplicationInfo.FLAG_SYSTEM != 0
+        } catch (_: PackageManager.NameNotFoundException) {
+            false
+        }
+    }
+
     /** What a paired watch is meant to use to stop the ringing. */
     fun silenceRinger(on: Boolean) =
         requestListenerHints(if (on) HINT_HOST_DISABLE_CALL_EFFECTS else 0)
@@ -106,11 +127,23 @@ class NotificationListener : NotificationListenerService() {
     private fun find(id: Int) = active()?.find { reader.id(it) == id }
 
     private fun fire(intent: PendingIntent, fill: Intent? = null): Boolean = try {
-        intent.send(this, 0, fill)
+        intent.send(this, 0, fill, null, null, null, openingScreens())
         true
     } catch (e: PendingIntent.CanceledException) {
         Log.w(TAG, "The app cancelled the action", e)
         false
+    }
+
+    /** Since Android 14 an action that opens a screen does nothing without this, silently. */
+    private fun openingScreens(): Bundle? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return null
+        @Suppress("DEPRECATION") // The replacement exists only from Android 16
+        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS
+        } else {
+            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+        }
+        return ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(mode).toBundle()
     }
 
     private fun isSilent(sbn: StatusBarNotification, rankings: RankingMap): Boolean {

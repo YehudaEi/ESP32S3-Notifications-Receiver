@@ -18,6 +18,7 @@ LOG_MODULE_REGISTER(link, LOG_LEVEL_INF);
 struct dismissal {
 	uint32_t id;
 	uint32_t revision;
+	uint32_t token; /* of the last attempt to send it, 0 before that */
 };
 
 static struct proto_reassembler reassembler; /* transport thread only */
@@ -27,10 +28,12 @@ static K_MUTEX_DEFINE(lock); /* guards everything below */
 static struct phone_state state;
 static struct dismissal pending_dismiss[PENDING_DISMISS_MAX];
 static int pending_dismiss_count;
+static uint32_t last_token;
+static uint32_t answer_token; /* a reply or an action that is on its way */
 
 /* ---- Outgoing ---------------------------------------------------------- */
 
-static bool is_ready(void)
+bool link_is_ready(void)
 {
 	k_mutex_lock(&lock, K_FOREVER);
 	bool ready = state.ready;
@@ -39,12 +42,75 @@ static bool is_ready(void)
 	return ready;
 }
 
-static int send(const struct proto_event *evt)
+static int send_tracked(const struct proto_event *evt, uint32_t token)
 {
-	int err = transport_send(evt->buf, evt->len);
+	int err = transport_send(evt->buf, evt->len, token);
 
 	if (err) {
 		LOG_WRN("Event 0x%02x not sent (%d)", evt->buf[1], err);
+	}
+	return err;
+}
+
+static int send(const struct proto_event *evt)
+{
+	/* A known phone is subscribed as soon as it connects, before it listens and
+	 * before the link is encrypted. Anything sent then is lost, or in the clear.
+	 */
+	return link_is_ready() ? send_tracked(evt, 0) : -ENOTCONN;
+}
+
+/* Never 0. Call with the lock held. */
+static uint32_t new_token(void)
+{
+	if (++last_token == 0) {
+		last_token = 1;
+	}
+	return last_token;
+}
+
+void link_delivered(uint32_t token)
+{
+	bool answered;
+
+	k_mutex_lock(&lock, K_FOREVER);
+	answered = token == answer_token;
+	if (answered) {
+		answer_token = 0;
+	}
+	for (int i = 0; i < pending_dismiss_count; i++) {
+		if (pending_dismiss[i].token == token) {
+			pending_dismiss_count--;
+			memmove(&pending_dismiss[i], &pending_dismiss[i + 1],
+				(pending_dismiss_count - i) * sizeof(pending_dismiss[0]));
+			break;
+		}
+	}
+	k_mutex_unlock(&lock);
+	if (answered) {
+		ui_post(UI_EVT_ANSWER_SENT);
+	}
+}
+
+/* Reported to the UI when it arrives, or when the link is lost before that */
+static int send_answer(const struct proto_event *evt)
+{
+	uint32_t token;
+	int err;
+
+	if (!link_is_ready()) {
+		return -ENOTCONN;
+	}
+	k_mutex_lock(&lock, K_FOREVER);
+	token = new_token();
+	answer_token = token;
+	k_mutex_unlock(&lock);
+
+	err = send_tracked(evt, token);
+	if (err) {
+		k_mutex_lock(&lock, K_FOREVER);
+		answer_token = 0;
+		k_mutex_unlock(&lock);
 	}
 	return err;
 }
@@ -57,33 +123,64 @@ static int send_plain(enum proto_evt type)
 	return send(&evt);
 }
 
-static int send_dismiss(const struct dismissal *d)
+/* Sends what was not tried on this connection yet. An entry stays until the phone
+ * has it, because a lost link takes with it what was already handed to the radio.
+ */
+static int send_dismissals(void)
 {
-	struct proto_event evt;
+	while (true) {
+		struct proto_event evt;
+		struct dismissal *d = NULL;
+		uint32_t token = 0;
+		int err;
 
-	proto_event_init(&evt, EVT_DISMISS);
-	proto_event_add(&evt, TAG_ID, d->id, 4);
-	proto_event_add(&evt, TAG_REVISION, d->revision, 4);
-	return send(&evt);
+		k_mutex_lock(&lock, K_FOREVER);
+		for (int i = 0; i < pending_dismiss_count && d == NULL; i++) {
+			if (pending_dismiss[i].token == 0) {
+				d = &pending_dismiss[i];
+			}
+		}
+		if (d != NULL) {
+			token = new_token();
+			d->token = token;
+			proto_event_init(&evt, EVT_DISMISS);
+			proto_event_add(&evt, TAG_ID, d->id, 4);
+			proto_event_add(&evt, TAG_REVISION, d->revision, 4);
+		}
+		k_mutex_unlock(&lock);
+		if (token == 0) {
+			return 0;
+		}
+
+		err = send_tracked(&evt, token);
+		if (err) {
+			k_mutex_lock(&lock, K_FOREVER);
+			for (int i = 0; i < pending_dismiss_count; i++) {
+				if (pending_dismiss[i].token == token) {
+					pending_dismiss[i].token = 0;
+				}
+			}
+			k_mutex_unlock(&lock);
+			return err;
+		}
+	}
 }
 
 void link_dismiss(uint32_t id, uint32_t revision)
 {
-	const struct dismissal d = {.id = id, .revision = revision};
-
-	if (is_ready() && send_dismiss(&d) == 0) {
-		return;
-	}
-
-	/* Out of range: remember it, or the next sync brings the notification back */
 	k_mutex_lock(&lock, K_FOREVER);
 	if (pending_dismiss_count == PENDING_DISMISS_MAX) {
 		memmove(&pending_dismiss[0], &pending_dismiss[1],
 			sizeof(pending_dismiss) - sizeof(pending_dismiss[0]));
 		pending_dismiss_count--;
 	}
-	pending_dismiss[pending_dismiss_count++] = d;
+	pending_dismiss[pending_dismiss_count++] =
+		(struct dismissal){.id = id, .revision = revision};
 	k_mutex_unlock(&lock);
+
+	if (link_is_ready()) {
+		send_dismissals();
+	}
 }
 
 /* Not kept for later when out of range: by then the phone may hold notifications
@@ -91,7 +188,7 @@ void link_dismiss(uint32_t id, uint32_t revision)
  */
 int link_dismiss_all(void)
 {
-	int err = is_ready() ? send_plain(EVT_DISMISS_ALL) : -ENOTCONN;
+	int err = send_plain(EVT_DISMISS_ALL);
 
 	if (err == 0) {
 		notif_store_clear();
@@ -133,7 +230,7 @@ int link_action(uint32_t id, uint8_t action)
 	proto_event_init(&evt, EVT_ACTION);
 	proto_event_add(&evt, TAG_ID, id, 4);
 	proto_event_add(&evt, TAG_INDEX, action, 1);
-	return send(&evt);
+	return send_answer(&evt);
 }
 
 int link_reply(uint32_t id, uint8_t action, uint8_t reply)
@@ -144,7 +241,7 @@ int link_reply(uint32_t id, uint8_t action, uint8_t reply)
 	proto_event_add(&evt, TAG_ID, id, 4);
 	proto_event_add(&evt, TAG_INDEX, action, 1);
 	proto_event_add(&evt, TAG_KEY, reply, 1);
-	return send(&evt);
+	return send_answer(&evt);
 }
 
 int link_call_action(enum call_action action)
@@ -173,6 +270,8 @@ int link_call_action(enum call_action action)
 
 void link_stop_find_watch(void)
 {
+	send_plain(EVT_WATCH_FOUND); /* the phone stops showing that it searches */
+
 	k_mutex_lock(&lock, K_FOREVER);
 	state.find_watch = false;
 	k_mutex_unlock(&lock);
@@ -186,36 +285,6 @@ void link_get_state(struct phone_state *out)
 	k_mutex_unlock(&lock);
 }
 
-/* One leaves the list only after it was sent */
-static int flush_pending_dismissals(void)
-{
-	while (true) {
-		struct dismissal d;
-		int err;
-
-		k_mutex_lock(&lock, K_FOREVER);
-		if (pending_dismiss_count == 0) {
-			k_mutex_unlock(&lock);
-			return 0;
-		}
-		d = pending_dismiss[0];
-		k_mutex_unlock(&lock);
-
-		err = send_dismiss(&d);
-		if (err) {
-			return err;
-		}
-
-		k_mutex_lock(&lock, K_FOREVER);
-		if (pending_dismiss_count > 0 && pending_dismiss[0].id == d.id) {
-			pending_dismiss_count--;
-			memmove(&pending_dismiss[0], &pending_dismiss[1],
-				pending_dismiss_count * sizeof(pending_dismiss[0]));
-		}
-		k_mutex_unlock(&lock);
-	}
-}
-
 static int send_hello(void)
 {
 	struct proto_event evt;
@@ -226,7 +295,7 @@ static int send_hello(void)
 	if (level >= 0) {
 		proto_event_add(&evt, TAG_BATTERY, level, 1);
 	}
-	return send(&evt);
+	return send_tracked(&evt, 0);
 }
 
 static void forget_live_state(void)
@@ -241,18 +310,27 @@ static void forget_live_state(void)
 
 int link_set_ready(bool ready)
 {
+	bool answer_lost = false;
 	int err = 0;
 
 	k_mutex_lock(&lock, K_FOREVER);
 	state.ready = ready;
 	if (!ready) {
 		forget_live_state();
+		answer_lost = answer_token != 0;
+		answer_token = 0;
+		for (int i = 0; i < pending_dismiss_count; i++) {
+			pending_dismiss[i].token = 0;
+		}
 	}
 	k_mutex_unlock(&lock);
+	if (answer_lost) {
+		ui_post(UI_EVT_ANSWER_LOST);
+	}
 
 	if (ready) {
 		/* Order matters: the phone starts a sync when it sees HELLO */
-		err = flush_pending_dismissals();
+		err = send_dismissals();
 		if (err == 0) {
 			err = send_hello();
 		}
