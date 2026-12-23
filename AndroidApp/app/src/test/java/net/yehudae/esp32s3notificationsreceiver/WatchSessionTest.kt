@@ -14,6 +14,7 @@ class WatchSessionTest {
 
         var readable = true
         var quiet = false
+        var canCall = true
 
         override fun notifications() = list.toList().takeIf { readable }
         override fun isQuiet() = quiet
@@ -26,13 +27,17 @@ class WatchSessionTest {
         override fun runAction(id: Int, index: Int) { calls += "action $id $index" }
         override fun reply(id: Int, index: Int, text: String) { calls += "reply $id $index $text" }
         override fun mediaKey(key: MediaKey) { calls += "media $key" }
-        override fun callAction(id: Int, action: CallAction) { calls += "call $id $action" }
+        override fun callAction(id: Int, action: CallAction) = canCall.also { calls += "call $id $action" }
         override fun findPhone(on: Boolean) { calls += "find $on" }
     }
 
     private val phone = FakePhone()
     private val sent = mutableListOf<ByteArray>()
-    private val session = WatchSession(phone) { sent += it }
+    private var linkWorks = true
+    private val session = WatchSession(phone) { message, onDelivered ->
+        sent += message
+        if (linkWorks) onDelivered()
+    }
     private val hello = WatchEvent.Hello(Protocol.VERSION, 50)
 
     private fun n(id: Int, text: String = "text $id", time: Int = id) =
@@ -139,6 +144,7 @@ class WatchSessionTest {
 
     @Test
     fun replyUsesTheListTheWatchHas() {
+        phone.list += n(7)
         connect()
         session.onEvent(WatchEvent.Reply(7, 0, 1))
         session.onEvent(WatchEvent.Reply(7, 0, 5))
@@ -191,7 +197,7 @@ class WatchSessionTest {
         assertEquals(listOf(3, 2, 1), ids(Protocol.Cmd.NOTIFY))
         assertEquals(listOf(2), alerts())
         sent.clear()
-        session.onEvent(WatchEvent.SyncRequest)
+        session.refresh()
         assertTrue("only once", alerts().isEmpty())
     }
 
@@ -271,5 +277,45 @@ class WatchSessionTest {
         connect()
         session.onEvent(WatchEvent.FindPhone(true)) // and it cannot ring: status stays the same
         assertEquals(listOf(Protocol.Cmd.PHONE_STATUS), commands())
+    }
+
+    @Test
+    fun anAlertCutOffByTheEndOfTheRangeComesBack() {
+        connect()
+        phone.list += n(1)
+        linkWorks = false // gone, and the phone does not know it yet
+        session.notificationPosted(n(1))
+        sent.clear()
+        reconnect() // and it is lost again in the middle of the sync
+        assertEquals(listOf(1), alerts())
+        linkWorks = true
+        sent.clear()
+        reconnect()
+        assertEquals(listOf(1), alerts())
+        sent.clear()
+        reconnect()
+        assertTrue(alerts().isEmpty())
+    }
+
+    @Test
+    fun aCallActionThatFailedBringsTheCallBack() {
+        connect()
+        session.callChanged(CallInfo(7, "Dana", "Phone"))
+        phone.canCall = false
+        session.onEvent(WatchEvent.Call(7, CallAction.DECLINE))
+        assertEquals(2, commands().count { it == Protocol.Cmd.CALL })
+    }
+
+    @Test
+    fun anActionThatChangedMeanwhileIsNotPressed() {
+        val before = n(1).copy(actions = listOf(NotificationAction("Archive", false)))
+        phone.list += before
+        connect()
+        session.onEvent(WatchEvent.Action(1, 0))
+        assertEquals(listOf("action 1 0"), phone.calls)
+        phone.list[0] = before.copy(actions = listOf(NotificationAction("Delete", false)))
+        session.onEvent(WatchEvent.Action(1, 0))
+        session.onEvent(WatchEvent.Reply(1, 0, 0))
+        assertEquals(1, phone.calls.size)
     }
 }

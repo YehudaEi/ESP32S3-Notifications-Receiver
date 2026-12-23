@@ -52,11 +52,17 @@ static K_WORK_DELAYABLE_DEFINE(setup_timeout_work, setup_timeout_handler);
 static K_WORK_DEFINE(forget_work, forget_handler);
 static K_WORK_DELAYABLE_DEFINE(ready_work, ready_handler);
 
-/* Sending waits for a free buffer, except on the system work queue, where it fails
- * at once. After a long time out of range there is more to send than buffers.
+/* After a long time out of range there is more to send than buffers, so that is done
+ * on a queue of its own, which may wait for them. The UI thread must not: with a
+ * stalled link the stack would hold it there until the watchdog resets.
  */
 static K_THREAD_STACK_DEFINE(send_stack, 2048);
 static struct k_work_q send_queue;
+
+/* One buffer less than there are, for what the stack itself has to answer */
+#define SEND_CREDITS (CONFIG_BT_ATT_TX_COUNT - 1)
+#define SEND_WAIT K_SECONDS(5)
+static K_SEM_DEFINE(send_credits, SEND_CREDITS, SEND_CREDITS);
 
 static void set_state(enum bt_state s)
 {
@@ -154,15 +160,35 @@ BT_GATT_SERVICE_DEFINE(notify_svc,
 				  BT_GATT_PERM_READ | BT_GATT_PERM_WRITE_AUTHEN),
 );
 
+static void on_sent(struct bt_conn *conn, void *user_data)
+{
+	k_sem_give(&send_credits);
+}
+
 int transport_send(const uint8_t *data, size_t len)
 {
+	bool may_wait = k_current_get() == k_work_queue_thread_get(&send_queue);
+	struct bt_gatt_notify_params params = {
+		.uuid = &uuid_tx.uuid,
+		.attr = notify_svc.attrs,
+		.data = data,
+		.len = len,
+		.func = on_sent,
+	};
 	struct bt_conn *conn = get_conn();
 	int err;
 
 	if (conn == NULL) {
 		return -ENOTCONN;
 	}
-	err = bt_gatt_notify_uuid(conn, &uuid_tx.uuid, notify_svc.attrs, data, len);
+	if (k_sem_take(&send_credits, may_wait ? SEND_WAIT : K_NO_WAIT) != 0) {
+		bt_conn_unref(conn);
+		return -ENOBUFS;
+	}
+	err = bt_gatt_notify_cb(conn, &params);
+	if (err) {
+		k_sem_give(&send_credits);
+	}
 	bt_conn_unref(conn);
 	return err;
 }
@@ -236,6 +262,11 @@ static void on_connected(struct bt_conn *conn, uint8_t err)
 	if (err) {
 		LOG_WRN("Connection failed (0x%02x)", err);
 		return; /* recycled() restarts advertising */
+	}
+
+	/* What was cut off by the last disconnection never reports back */
+	for (int i = 0; i < SEND_CREDITS; i++) {
+		k_sem_give(&send_credits);
 	}
 
 	k_mutex_lock(&conn_lock, K_FOREVER);

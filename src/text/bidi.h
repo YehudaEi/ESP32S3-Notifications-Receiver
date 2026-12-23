@@ -8,6 +8,8 @@
  * text. Wrapping such numbers in LEFT-TO-RIGHT MARKs keeps them whole. Text
  * without right-to-left letters is copied as is.
  */
+#define BIDI_PROTECTED_SIZE(src_size) (4 * (src_size)) /* the worst case: "+1+1+1" */
+
 void bidi_protect_numbers(char *dst, size_t dst_size, const char *src);
 
 #endif /* TEXT_BIDI_H_ */

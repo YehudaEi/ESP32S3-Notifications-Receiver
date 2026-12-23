@@ -44,7 +44,9 @@ class WatchConnection(
         val connected: Boolean, val pairingFailed: Boolean = false, val signalLost: Boolean = false,
     )
 
-    private class Op(val critical: Boolean, val start: (BluetoothGatt) -> Boolean)
+    private class Op(
+        val critical: Boolean, val onDone: () -> Unit, val start: (BluetoothGatt) -> Boolean,
+    )
 
     private val handler = Handler(Looper.getMainLooper())
     private val queue = ArrayDeque<Op>()
@@ -85,9 +87,11 @@ class WatchConnection(
         listener.onClosed(End(connected, pairingFailed, signalLost))
     }
 
-    fun send(message: ByteArray) {
-        for (frame in Protocol.frames(message, maxFrame)) {
-            enqueue(critical = true) { g -> rx?.let { write(g, it, frame) } ?: false }
+    /** [onDelivered] is called once the watch has confirmed the last frame. */
+    fun send(message: ByteArray, onDelivered: () -> Unit) {
+        val frames = Protocol.frames(message, maxFrame)
+        frames.forEachIndexed { i, frame ->
+            enqueue(critical = true, if (i == frames.lastIndex) onDelivered else NOTHING) { g -> rx?.let { write(g, it, frame) } ?: false }
         }
     }
 
@@ -115,9 +119,11 @@ class WatchConnection(
 
     /* ---- Queue ---- */
 
-    private fun enqueue(critical: Boolean, start: (BluetoothGatt) -> Boolean) {
+    private fun enqueue(
+        critical: Boolean, onDone: () -> Unit = NOTHING, start: (BluetoothGatt) -> Boolean,
+    ) {
         if (closed) return
-        queue.addLast(Op(critical, start))
+        queue.addLast(Op(critical, onDone, start))
         next()
     }
 
@@ -143,6 +149,7 @@ class WatchConnection(
             close()
             return
         }
+        if (success) op.onDone()
         next()
     }
 
@@ -259,6 +266,7 @@ class WatchConnection(
 
     companion object {
         private const val TAG = "WatchConnection"
+        private val NOTHING = {}
         private const val MTU = 247
         private const val MIN_MTU = 23
         private const val ATT_HEADER = 3

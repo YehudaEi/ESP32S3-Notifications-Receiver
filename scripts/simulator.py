@@ -60,10 +60,13 @@ class Simulator:
         return self.log[start:]
 
     def tap(self, x, y, wait=0.6):
+        return self.press(x, y, 0.12, wait)
+
+    def press(self, x, y, seconds, wait=0.6):
         start = len(self.log)
         self._move(x, y)
         self._x("mousedown", "1")
-        time.sleep(0.12)
+        time.sleep(seconds)
         self._x("mouseup", "1")
         time.sleep(wait)
         return self.log[start:]
@@ -224,6 +227,42 @@ def tour(s):
     s.swipe(58, 174, 150, 174)
     check("a swipe over a call neither answers nor declines", "89 01" not in clean(s.log[start:]))
     s.shell("phone call")
+
+    s.shell('phone call "Dana Levi"')
+    s.shell("phone link off")
+    s.tap(58, 174)
+    s.shot("24-call-not-sent")
+    s.shell("phone link on")
+    log = s.tap(58, 174)
+    check("a call action that failed can be repeated", "89 01 04 00 4d" in clean(log))
+
+    # What the toasts do to the page below them
+    s.shell("phone demo")
+    s.swipe(*UP)
+    s.tap(95, 209)
+    s.shell('phone notify Telegram Someone "over the menu"')
+    s.swipe(120, 195, 120, 110)
+    check("a swipe on a toast over a menu deletes nothing", holds(4, 2) or holds(4, 3))
+    s.swipe(*LEFT)
+    s.swipe(*DOWN)
+    s.shell("phone demo")
+    s.swipe(*UP)
+    s.tap(145, 209, wait=0.2)
+    s.shell('phone notify Telegram Someone "during the undo"')
+    s.tap(120, 191)
+    s.shot("25-hint-after-undo")
+    s.swipe(*DOWN)
+    s.shot("26-face-without-the-hint")
+
+    s.swipe(*UP)
+    start = len(s.log)
+    s.press(145, 209, 0.8)
+    s.shot("27-delete-all")
+    check("holding the bin deletes nothing by itself", "4 notifications" in s.shell("phone list"))
+    s.tap(120, 95)
+    check("delete all", holds(0, 0) and re.search(r"^\s+83\s", s.log[start:], re.M))
+    s.shot("28-all-clear")
+    s.swipe(*DOWN)
 
     # The screen stays on, and nobody is there
     s.swipe(*DOWN)

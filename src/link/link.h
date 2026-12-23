@@ -48,15 +48,15 @@ void link_forget(void); /* the phone was unpaired: nothing of it may stay */
 /* UI side */
 void link_get_state(struct phone_state *out);
 /* `revision` is what the user saw, so that the phone does not delete newer content */
+/* The caller has already taken it out of the store */
 void link_dismiss(uint32_t id, uint32_t revision);
-void link_dismiss_all(void);
-void link_request_sync(void);
-void link_find_phone(bool on);
-void link_media_key(enum media_key key);
-/* An error means that the phone did not get it */
+/* The ones below report an error when the phone did not get it, and change nothing */
+int link_dismiss_all(void);
+int link_find_phone(bool on);
+int link_media_key(enum media_key key);
 int link_action(uint32_t id, uint8_t action);
 int link_reply(uint32_t id, uint8_t action, uint8_t reply);
-void link_call_action(enum call_action action);
+int link_call_action(enum call_action action);
 void link_stop_find_watch(void);
 
 /* Implemented by the transport (BLE, the simulator or a test) */

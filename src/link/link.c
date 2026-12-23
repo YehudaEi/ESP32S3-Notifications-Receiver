@@ -71,9 +71,6 @@ void link_dismiss(uint32_t id, uint32_t revision)
 {
 	const struct dismissal d = {.id = id, .revision = revision};
 
-	notif_store_remove(id);
-	ui_post(UI_EVT_NOTIFS);
-
 	if (is_ready() && send_dismiss(&d) == 0) {
 		return;
 	}
@@ -89,46 +86,44 @@ void link_dismiss(uint32_t id, uint32_t revision)
 	k_mutex_unlock(&lock);
 }
 
-void link_dismiss_all(void)
+/* Not kept for later when out of range: by then the phone may hold notifications
+ * that the user has never seen.
+ */
+int link_dismiss_all(void)
 {
-	notif_store_clear();
-	ui_post(UI_EVT_NOTIFS);
+	int err = is_ready() ? send_plain(EVT_DISMISS_ALL) : -ENOTCONN;
 
-	if (is_ready() && send_plain(EVT_DISMISS_ALL) == 0) {
-		return;
+	if (err == 0) {
+		notif_store_clear();
+		ui_post(UI_EVT_NOTIFS);
 	}
-
-	/* Not replayed as DISMISS_ALL: by then the phone may hold notifications
-	 * the user has never seen. The list is refreshed by the next sync.
-	 */
+	return err;
 }
 
-void link_request_sync(void)
-{
-	send_plain(EVT_SYNC_REQUEST);
-}
-
-void link_find_phone(bool on)
+int link_find_phone(bool on)
 {
 	struct proto_event evt;
+	int err;
 
 	proto_event_init(&evt, EVT_FIND_PHONE);
 	proto_event_add(&evt, TAG_ON, on, 1);
-	if (send(&evt) == 0) {
+	err = send(&evt);
+	if (err == 0) {
 		k_mutex_lock(&lock, K_FOREVER);
 		state.finding_phone = on;
 		k_mutex_unlock(&lock);
 		ui_post(UI_EVT_PHONE);
 	}
+	return err;
 }
 
-void link_media_key(enum media_key key)
+int link_media_key(enum media_key key)
 {
 	struct proto_event evt;
 
 	proto_event_init(&evt, EVT_MEDIA_KEY);
 	proto_event_add(&evt, TAG_KEY, key, 1);
-	send(&evt);
+	return send(&evt);
 }
 
 int link_action(uint32_t id, uint8_t action)
@@ -152,21 +147,28 @@ int link_reply(uint32_t id, uint8_t action, uint8_t reply)
 	return send(&evt);
 }
 
-void link_call_action(enum call_action action)
+int link_call_action(enum call_action action)
 {
 	struct proto_event evt;
 	uint32_t id;
+	int err;
 
 	k_mutex_lock(&lock, K_FOREVER);
 	id = state.call_id;
-	state.call_active = false;
 	k_mutex_unlock(&lock);
-	ui_post(UI_EVT_CALL);
 
 	proto_event_init(&evt, EVT_CALL_ACTION);
 	proto_event_add(&evt, TAG_ID, id, 4);
 	proto_event_add(&evt, TAG_KEY, action, 1);
-	send(&evt);
+	err = send(&evt);
+
+	k_mutex_lock(&lock, K_FOREVER);
+	if (err == 0 && state.call_id == id) {
+		state.call_active = false;
+	}
+	k_mutex_unlock(&lock);
+	ui_post(UI_EVT_CALL);
+	return err;
 }
 
 void link_stop_find_watch(void)

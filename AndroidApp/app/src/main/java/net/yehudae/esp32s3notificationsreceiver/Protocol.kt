@@ -32,7 +32,6 @@ object Protocol {
         const val DISMISS = 0x82
         const val DISMISS_ALL = 0x83
         const val FIND_PHONE = 0x84
-        const val SYNC_REQUEST = 0x85
         const val MEDIA_KEY = 0x86
         const val ACTION = 0x87
         const val REPLY = 0x88
@@ -103,7 +102,6 @@ object Protocol {
             Evt.DISMISS -> WatchEvent.Dismiss(id ?: return null, fields[Tag.REVISION])
             Evt.DISMISS_ALL -> WatchEvent.DismissAll
             Evt.FIND_PHONE -> WatchEvent.FindPhone(fields[Tag.ON] == 1)
-            Evt.SYNC_REQUEST -> WatchEvent.SyncRequest
             Evt.MEDIA_KEY -> WatchEvent.Media(MediaKey.entries.getOrNull(key ?: -1) ?: return null)
             Evt.ACTION -> WatchEvent.Action(id ?: return null, index ?: return null)
             Evt.REPLY -> WatchEvent.Reply(id ?: return null, index ?: return null, key ?: return null)
@@ -154,7 +152,6 @@ sealed interface WatchEvent {
     data class Dismiss(val id: Int, val revision: Int?) : WatchEvent
     data object DismissAll : WatchEvent
     data class FindPhone(val on: Boolean) : WatchEvent
-    data object SyncRequest : WatchEvent
     data class Media(val key: MediaKey) : WatchEvent
     data class Action(val id: Int, val index: Int) : WatchEvent
     data class Reply(val id: Int, val index: Int, val reply: Int) : WatchEvent

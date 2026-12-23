@@ -14,7 +14,9 @@ static void on_gesture(lv_event_t *e)
 
 static void on_key(lv_event_t *e)
 {
-	link_media_key((enum media_key)(uintptr_t)lv_event_get_user_data(e));
+	if (link_media_key((enum media_key)(uintptr_t)lv_event_get_user_data(e)) != 0) {
+		ui_toast(T("Not sent", "לא נשלח"), 1500, NULL);
+	}
 }
 
 static lv_obj_t *key(lv_obj_t *page, const char *symbol, int size, enum media_key k, int x, int y)

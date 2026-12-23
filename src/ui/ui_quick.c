@@ -60,7 +60,9 @@ static void on_find(lv_event_t *e)
 		ui_toast(T("Phone not connected", "הטלפון לא מחובר"), 1500, NULL);
 		return;
 	}
-	link_find_phone(!phone.finding_phone);
+	if (link_find_phone(!phone.finding_phone) != 0) {
+		ui_toast(T("Not sent", "לא נשלח"), 1500, NULL);
+	}
 }
 
 static void on_timeout(lv_event_t *e)

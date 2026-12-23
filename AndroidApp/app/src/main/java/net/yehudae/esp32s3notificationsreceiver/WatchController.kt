@@ -59,7 +59,13 @@ object WatchController : Phone, WatchConnection.Listener {
     private lateinit var media: MediaMonitor
     private lateinit var ringer: PhoneRinger
     private val handler = Handler(Looper.getMainLooper())
-    private val session = WatchSession(this) { connection?.send(it) }
+    private val session = WatchSession(this) { message, onDelivered ->
+        connection?.send(message, onDelivered)
+    }
+    private val calls = RingingCalls(
+        silenceRinger = { listener?.silenceRinger(it) },
+        onChanged = { session.callChanged(it) },
+    )
     private var connection: WatchConnection? = null
     private var listener: NotificationListener? = null
     private val policy = RetryPolicy()
@@ -230,24 +236,12 @@ object WatchController : Phone, WatchConnection.Listener {
             connect()
         } else {
             media.stop()
-            ringingCall?.let(::onCallEnded)
+            calls.clear()
         }
     }
 
-    private var ringingCall: Int? = null
-
-    fun onCall(call: CallInfo) {
-        ringingCall = call.id
-        session.callChanged(call)
-    }
-
-    fun onCallEnded(id: Int) {
-        if (ringingCall != id) return
-        ringingCall = null
-        listener?.silenceRinger(false)
-        session.callChanged(null)
-    }
-
+    fun onCall(call: CallInfo) = calls.onRinging(call)
+    fun onCallEnded(id: Int) = calls.onEnded(id)
     fun onNotificationPosted(n: WatchNotification) = session.notificationPosted(n)
     fun onNotificationRemoved(id: Int) = session.notificationRemoved(id)
 
@@ -310,33 +304,33 @@ object WatchController : Phone, WatchConnection.Listener {
     override fun mediaKey(key: MediaKey) = media.press(key)
     override fun findPhone(on: Boolean) = if (on) ringer.start() else ringer.stop()
 
-    override fun callAction(id: Int, action: CallAction) {
-        val l = listener ?: return
+    override fun callAction(id: Int, action: CallAction): Boolean {
+        val l = listener ?: return false
         /* A press that arrives after the call ended must not touch the next one */
-        if (id != ringingCall) return
-        when (action) {
-            CallAction.SILENCE -> l.silenceRinger(true)
-            CallAction.ANSWER -> if (!l.answerCall(id, true)) telecom(answer = true)
-            CallAction.DECLINE -> if (!l.answerCall(id, false)) telecom(answer = false)
+        if (id !in calls) return false
+        return when (action) {
+            CallAction.SILENCE -> true.also { calls.silence(id) }
+            CallAction.ANSWER -> l.answerCall(id, true) || telecom(answer = true)
+            CallAction.DECLINE -> l.answerCall(id, false) || telecom(answer = false)
         }
     }
 
     @SuppressLint("MissingPermission")
     @Suppress("DEPRECATION") // Meant for dialers. There is nothing else for this.
-    private fun telecom(answer: Boolean) {
+    private fun telecom(answer: Boolean): Boolean {
         val granted = ContextCompat.checkSelfPermission(
             app, Manifest.permission.ANSWER_PHONE_CALLS
         ) == PackageManager.PERMISSION_GRANTED
         if (!granted) {
             Log.w(TAG, "No permission to answer calls")
-            return
+            return false
         }
         val telecom = app.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
         if (answer) {
             telecom.acceptRingingCall()
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            telecom.endCall()
+            return true
         }
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && telecom.endCall()
     }
 
     /** Called by the connection as soon as there is a radio link. */

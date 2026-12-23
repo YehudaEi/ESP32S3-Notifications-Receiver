@@ -24,7 +24,7 @@ The `blobs` step is needed again when Zephyr's version changes.
 From the `ynotificator` directory:
 
 ```bash
-west build                     # the board is the default one
+west build -b esp32s3_touch_lcd_1_28/esp32s3/procpu
 west flash
 west espressif monitor
 ```
