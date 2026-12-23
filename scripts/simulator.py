@@ -1,0 +1,206 @@
+#!/usr/bin/env python3
+"""Drives the native_sim build: shell commands, touches and screenshots.
+
+    simulator.py build-sim/zephyr/zephyr.exe -o shots
+
+Runs the tour below on a virtual screen and writes one PNG per step. It also
+checks what the watch reports, and exits with an error when that is wrong.
+Needs Xvfb, xdotool and ImageMagick.
+"""
+import argparse
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+ZOOM = 2  # CONFIG_SDL_DISPLAY_ZOOM_PCT=200
+
+
+class Simulator:
+    def __init__(self, exe, out):
+        self.out = out
+        os.makedirs(out, exist_ok=True)
+        r, w = os.pipe()
+        self.xvfb = subprocess.Popen(
+            ["Xvfb", "-displayfd", str(w), "-screen", "0", "600x600x24"],
+            pass_fds=[w], stderr=subprocess.DEVNULL)
+        os.close(w)
+        with os.fdopen(r) as f:
+            display = f":{f.readline().strip()}"
+        self.env = dict(os.environ, DISPLAY=display, SDL_RENDER_DRIVER="software")
+        self.flash = tempfile.NamedTemporaryFile(suffix=".bin")
+        self.log = ""
+        self.proc = subprocess.Popen(
+            [exe, f"--flash={self.flash.name}", "--flash_erase"], env=self.env,
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        threading.Thread(target=self._read, daemon=True).start()
+        time.sleep(1.5)
+        ids = self._x("search", "--onlyvisible", "--name", ".*").split()
+        self.window = ids[-1]
+
+    def _read(self):
+        while chunk := self.proc.stdout.read1(4096):
+            self.log += re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", chunk.decode(errors="replace"))
+
+    def _x(self, *args):
+        return subprocess.run(["xdotool", *args], env=self.env, check=True,
+                              capture_output=True, text=True).stdout
+
+    def _move(self, x, y):
+        self._x("mousemove", "--window", self.window, str(int(x * ZOOM)), str(int(y * ZOOM)))
+
+    def shell(self, line, wait=0.6):
+        start = len(self.log)
+        self.proc.stdin.write(line.encode() + b"\n")
+        self.proc.stdin.flush()
+        time.sleep(wait)
+        return self.log[start:]
+
+    def tap(self, x, y, wait=0.6):
+        start = len(self.log)
+        self._move(x, y)
+        self._x("mousedown", "1")
+        time.sleep(0.12)
+        self._x("mouseup", "1")
+        time.sleep(wait)
+        return self.log[start:]
+
+    def swipe(self, x1, y1, x2, y2, wait=0.8):
+        steps = 8
+        self._move(x1, y1)
+        self._x("mousedown", "1")
+        for i in range(1, steps + 1):
+            self._move(x1 + (x2 - x1) * i / steps, y1 + (y2 - y1) * i / steps)
+            time.sleep(0.02)
+        self._x("mouseup", "1")
+        time.sleep(wait)
+
+    def shot(self, name):
+        subprocess.run(["import", "-window", self.window, f"{self.out}/{name}.png"],
+                       env=self.env, check=True)
+
+    def close(self):
+        self.proc.kill()
+        self.xvfb.kill()
+
+
+UP, DOWN = (120, 175, 120, 60), (120, 60, 120, 175)
+LEFT, RIGHT = (180, 120, 60, 120), (60, 120, 180, 120)
+
+
+def tour(s):
+    failures = []
+
+    def check(what, ok):
+        print(("ok    " if ok else "FAIL  ") + what)
+        if not ok:
+            failures.append(what)
+
+    def holds(count, unread):
+        out = s.shell("phone list")
+        return f"{count} notifications, {unread} unread" in out
+
+    s.shot("01-face")
+    check("the demo sync gives 3 unread", holds(3, 3))
+
+    s.swipe(*UP)
+    s.shot("02-notification-hebrew")
+    check("opening the list reads the newest", holds(3, 2))
+    s.swipe(*LEFT)
+    s.shot("03-notification-english")
+    s.swipe(*UP)
+    s.shot("04-notification-scrolled")
+    check("swiping up on a long text scrolls and does not delete", holds(3, 1))
+    s.swipe(*RIGHT)
+
+    s.tap(95, 209)
+    s.shot("05-actions")
+    s.tap(120, 95)
+    s.shot("06-replies")
+    log = s.tap(120, 72)
+    # REPLY, id 1, action 0, reply 0
+    check("a canned reply reaches the phone",
+          re.search(r"88 01 04 00 01 00 00 00\s+10 01 00 00 11 01 00 00", clean(log)))
+
+    s.swipe(*UP)
+    s.shot("07-deleted-undo")
+    check("a deleted notification disappears at once", holds(2, 1))
+    s.tap(120, 191)
+    check("undo brings it back", holds(3, 1))
+    s.tap(145, 209, wait=0.1)
+    start = len(s.log)
+    time.sleep(4.6)
+    check("a delete reaches the phone after the undo time",
+          "82 01 04 00 01 00 00 00" in clean(s.log[start:]))
+    s.swipe(*DOWN)
+    s.shot("08-face-after")
+
+    s.swipe(*DOWN)
+    s.shot("09-quick-settings")
+    s.tap(60, 82)
+    s.shot("10-dnd")
+    s.shell('phone notify WhatsApp Dana "quiet please"')
+    s.swipe(*UP)
+    s.shot("11-face-dnd")
+    check("do not disturb stores without opening", holds(3, 2))
+    s.swipe(*DOWN)
+    s.tap(60, 82)
+    log = s.tap(120, 82)
+    check("find phone is sent", "84 0e 01 00 01" in clean(log))
+    s.swipe(*UP)
+
+    s.swipe(*LEFT)
+    s.shot("12-media")
+    log = s.tap(120, 132)
+    check("play/pause is sent", "86 11 01 00 00" in clean(log))
+    start = len(s.log)
+    s.swipe(*RIGHT)
+    check("a swipe over a button does not press it", "86 11" not in clean(s.log[start:]))
+
+    # The shell takes ASCII only. Hebrew is covered by the demo messages.
+    s.shell('phone notify Telegram "Dana Levi" "New photo, call 03-1234567"')
+    s.shot("13-alert")
+    s.shell('phone call "Dana Levi"')
+    s.shot("14-call")
+    log = s.tap(58, 174)
+    check("declining a call is sent", "89 01 04 00 4d 00 00 00 11 01 00 01" in clean(log))
+    s.shell("pair 48213")
+    s.shot("15-pairing")
+    s.shell("pair")
+    s.shell("phone find on")
+    s.shot("16-find-watch")
+    s.tap(120, 120)
+
+    check("the watch is still running", s.proc.poll() is None)
+    check("no errors in the log", not re.search(r"<err>|\[Warn\]|\[Error\]", s.log))
+    return failures
+
+
+def clean(log):
+    """Joins the bytes of a hexdump that the logger wrapped"""
+    rows = re.findall(r"^\s+((?:[0-9a-f]{2}\s+)+)\|", log, re.M)
+    return " ".join(" ".join(r.split()) for r in rows)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("exe")
+    p.add_argument("-o", "--out", default="shots")
+    args = p.parse_args()
+
+    s = Simulator(args.exe, args.out)
+    try:
+        failures = tour(s)
+    finally:
+        s.close()
+        with open(f"{args.out}/log.txt", "w") as f:
+            f.write(s.log)
+    sys.exit(1 if failures else 0)
+
+
+if __name__ == "__main__":
+    main()
