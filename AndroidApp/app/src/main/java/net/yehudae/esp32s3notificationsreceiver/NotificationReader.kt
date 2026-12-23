@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
+import java.util.Objects
 
 /** Turns Android notifications into what the watch shows. */
 class NotificationReader(private val context: Context, private val settings: AppSettings) {
@@ -33,7 +34,8 @@ class NotificationReader(private val context: Context, private val settings: App
         settings.addSeenApp(sbn.packageName, app)
         if (settings.isBlocked(sbn.packageName)) return null
 
-        val (title, text) = content(n)
+        val content = content(n)
+        val (title, text) = content
         if (title.isBlank() && text.isBlank()) return null
         val hide = settings.hideContent
         return WatchNotification(
@@ -47,7 +49,9 @@ class NotificationReader(private val context: Context, private val settings: App
                 NotificationAction(it.title.toString(), replyInput(it) != null)
             },
             priority = settings.isPriority(sbn.packageName),
-            silent = silent,
+            silent = silent || content.ownLast,
+            alertOnce = n.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0,
+            revision = Objects.hash(app, title, text, content.time),
         )
     }
 
@@ -62,7 +66,8 @@ class NotificationReader(private val context: Context, private val settings: App
         val incoming = if (type != 0) type == CALL_TYPE_INCOMING else n.fullScreenIntent != null
         if (!incoming || settings.isBlocked(sbn.packageName)) return null
         val app = label(sbn.packageName)
-        val name = n.extras.text(Notification.EXTRA_TITLE).ifBlank { app }
+        val name = if (settings.hideContent) app
+        else n.extras.text(Notification.EXTRA_TITLE).ifBlank { app }
         return CallInfo(id(sbn), name.trim(), app)
     }
 
@@ -82,26 +87,40 @@ class NotificationReader(private val context: Context, private val settings: App
 
     private fun isCall(n: Notification) = n.category == Notification.CATEGORY_CALL
 
-    private fun content(n: Notification): Pair<String, String> {
+    /** [ownLast]: the last one in the chat is the user's own. [time]: of the last message. */
+    private data class Content(
+        val title: String, val text: String, val ownLast: Boolean = false, val time: Long = 0,
+    )
+
+    private fun content(n: Notification): Content {
         val extras = n.extras
         val title = extras.text(Notification.EXTRA_TITLE)
 
         val chat = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)
-        val messages = chat?.messages.orEmpty().takeLast(CHAT_MESSAGES)
+        val all = chat?.messages.orEmpty()
+        /* No person means the user. Their own reply is not news to them. */
+        val others = all.filter { m ->
+            m.person.let { it != null && (it.key ?: it.name) != chat?.user?.run { key ?: name } }
+        }
+        /* The newest first: it is what the alert is about, and only the end is cut */
+        val messages = others.ifEmpty { all }.takeLast(CHAT_MESSAGES).reversed()
         if (chat != null && messages.isNotEmpty()) {
             val text = messages.joinToString("\n") { m ->
                 val name = m.person?.name
                 if (chat.isGroupConversation && !name.isNullOrBlank()) "$name: ${m.text ?: ""}"
                 else (m.text ?: "").toString()
             }
-            return (chat.conversationTitle?.toString() ?: title) to text
+            return Content(
+                chat.conversationTitle?.toString() ?: title, text,
+                ownLast = others.lastOrNull() !== all.last(), time = messages.first().timestamp
+            )
         }
 
         val lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
         val text = extras.text(Notification.EXTRA_BIG_TEXT)
             .ifBlank { lines.orEmpty().joinToString("\n") }
             .ifBlank { extras.text(Notification.EXTRA_TEXT) }
-        return title to text
+        return Content(title, text)
     }
 
     private fun category(sbn: StatusBarNotification): Category =

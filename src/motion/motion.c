@@ -47,7 +47,7 @@ static void sample(struct k_work *work)
 
 	if (primed && delta > THRESHOLD && k_uptime_get() - last_wake > HOLDOFF_MS) {
 		last_wake = k_uptime_get();
-		ui_post(UI_EVT_WAKE);
+		ui_post(UI_EVT_MOTION);
 	}
 	primed = true;
 }

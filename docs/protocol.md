@@ -25,7 +25,8 @@ Connections link. The standard Battery and Device Information services are there
 3. On `HELLO` the phone sends the time, its status, the quick replies, a sync, the
    media and a ringing call. A different `VERSION` ends the conversation.
 
-The watch disconnects a phone that does not get to step 2 within 60 seconds.
+The watch disconnects a phone that does not get to step 2 within 60 seconds,
+and after 20 seconds a phone it does not know while another one is paired.
 
 ## Frames
 
@@ -50,14 +51,14 @@ ignored, so fields can be added without a new version.
 
 | Code | Command | Fields |
 | --- | --- | --- |
-| `01` | NOTIFY, add or replace | ID, TIME, CATEGORY, FLAGS, APP, TITLE, TEXT, ACTION (up to 3) |
+| `01` | NOTIFY, add or replace | ID, TIME, REVISION, CATEGORY, FLAGS, APP, TITLE, TEXT, ACTION (up to 3) |
 | `02` | REMOVE | ID |
 | `03` | CLEAR | |
 | `04` | TIME | TIME, TZ |
 | `05` | SYNC_BEGIN | |
 | `06` | SYNC_END, removes what was not sent since BEGIN | |
 | `07` | FIND_WATCH | ON |
-| `08` | PHONE_STATUS | BATTERY, CHARGING, ON (the phone is ringing to be found) |
+| `08` | PHONE_STATUS | BATTERY, CHARGING, ON (the phone is ringing to be found), LANGUAGE |
 | `09` | MEDIA, without TITLE nothing is playing | TITLE, ARTIST, PLAYING |
 | `0a` | CALL | ON, ID, TITLE (the caller), APP |
 | `0b` | REPLIES, the quick replies | REPLY (up to 6) |
@@ -67,9 +68,9 @@ ignored, so fields can be added without a new version.
 | Code | Event | Fields |
 | --- | --- | --- |
 | `81` | HELLO | VERSION, BATTERY |
-| `82` | DISMISS | ID |
+| `82` | DISMISS | ID, REVISION that the user saw. The phone keeps a newer one |
 | `83` | DISMISS_ALL, only what the watch was shown | |
-| `84` | FIND_PHONE | ON |
+| `84` | FIND_PHONE, always answered with PHONE_STATUS | ON |
 | `85` | SYNC_REQUEST | |
 | `86` | MEDIA_KEY | KEY: 0 play/pause, 1 next, 2 previous, 3 volume up, 4 volume down |
 | `87` | ACTION | ID, INDEX of the action |
@@ -98,6 +99,8 @@ ignored, so fields can be added without a new version.
 | 16 | INDEX | 1 byte | |
 | 17 | KEY | 1 byte | |
 | 18 | VERSION | 1 byte | |
+| 19 | REVISION | 4 bytes. Changes with the content on the phone, also when TEXT looks the same because it is hidden or cut | |
+| 20 | LANGUAGE | 1 byte, of the phone: 1 English, 2 Hebrew. The watch follows it | |
 
 ## Example
 
@@ -108,6 +111,7 @@ c0                          first and last frame, number 0
 01                          NOTIFY
 01 04 00 44 33 22 11        ID 0x11223344
 02 04 00 e8 03 00 00        TIME 1000
+13 04 00 05 00 00 00        REVISION 5
 03 01 00 01                 CATEGORY message
 04 01 00 01                 FLAGS important
 05 02 00 57 41              APP "WA"

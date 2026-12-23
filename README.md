@@ -14,13 +14,14 @@ and an Android app that feeds it over Bluetooth Low Energy.
 
 - **Notifications** open by themselves, in Hebrew, English and emoji. Swipe between
   them and delete with undo. What you delete on one side disappears from the other,
-  also after being out of range.
+  also after being out of range. What arrived meanwhile alerts when you are back.
 - **Answers:** quick replies and the notification's own actions, from the watch.
 - **Calls:** who is calling, with answer, decline and silence.
 - **Media:** what is playing, with play, skip and volume.
 - **Find** the phone from the watch, at full volume even on silent, and the watch from
   the phone.
-- **Clock** that follows the phone, with both batteries.
+- **Clock** that follows the phone, with both batteries. The watch is in Hebrew or in
+  English, like the phone.
 - **Quiet:** do not disturb on the watch, quiet hours, and per app rules on the phone.
 - **Private:** the link is encrypted, pairing takes a code from the watch's screen, and
   only one phone can be paired.

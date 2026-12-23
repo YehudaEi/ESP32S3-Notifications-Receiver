@@ -61,9 +61,11 @@ class NotificationListener : NotificationListenerService() {
         WatchController.onNotificationRemoved(reader.id(sbn))
     }
 
-    fun current(): List<WatchNotification> = active().mapNotNull { reader.read(it, silent = true) }
+    /** Null when Android does not answer. */
+    fun current(): List<WatchNotification>? =
+        active()?.mapNotNull { reader.read(it, silent = true) }
 
-    fun currentCall(): CallInfo? = active().firstNotNullOfOrNull(reader::readCall)
+    fun currentCall(): CallInfo? = active()?.firstNotNullOfOrNull(reader::readCall)
 
     fun dismiss(id: Int) {
         find(id)?.let { cancelNotification(it.key) }
@@ -93,15 +95,15 @@ class NotificationListener : NotificationListenerService() {
     fun silenceRinger(on: Boolean) =
         requestListenerHints(if (on) HINT_HOST_DISABLE_CALL_EFFECTS else 0)
 
-    private fun active(): List<StatusBarNotification> = try {
+    private fun active(): List<StatusBarNotification>? = try {
         activeNotifications.orEmpty().toList()
     } catch (e: RuntimeException) {
         /* A SecurityException while access is being revoked, or a too large transaction */
         Log.w(TAG, "Cannot read the notifications", e)
-        emptyList()
+        null
     }
 
-    private fun find(id: Int) = active().find { reader.id(it) == id }
+    private fun find(id: Int) = active()?.find { reader.id(it) == id }
 
     private fun fire(intent: PendingIntent, fill: Intent? = null): Boolean = try {
         intent.send(this, 0, fill)
@@ -116,9 +118,11 @@ class NotificationListener : NotificationListenerService() {
         val quietOnPhone = rankings.getRanking(sbn.key, ranking) &&
             (ranking.importance <= NotificationManager.IMPORTANCE_LOW ||
                 !ranking.matchesInterruptionFilter())
-        return quietOnPhone || settings.isQuietNow() ||
-            (settings.silentWhenUnlocked && isPhoneInUse())
+        return quietOnPhone || isQuiet()
     }
+
+    fun isQuiet() =
+        settings.isQuietNow() || (settings.silentWhenUnlocked && isPhoneInUse())
 
     private fun isPhoneInUse(): Boolean {
         val power = getSystemService(Context.POWER_SERVICE) as PowerManager

@@ -79,7 +79,10 @@ static void test_watch(void)
 
 	/* 4. Deleted out of range: the phone hears about it on reconnection */
 	WAIT(bluetooth_state() == BT_STATE_ADVERTISING, "disconnected");
-	link_dismiss(TEST_ID);
+	for (int i = 0; i < TEST_DISMISSED; i++) {
+		link_dismiss(i, 0);
+	}
+	link_dismiss(TEST_ID, 0);
 	WAIT(bluetooth_state() == BT_STATE_READY, "bonded reconnection");
 	TEST_ASSERT(bluetooth_passkey() < 0, "a bonded phone must not need a code");
 	WAIT(bluetooth_state() == BT_STATE_ADVERTISING, "second disconnection");
@@ -93,8 +96,11 @@ static void test_watch(void)
 	WAIT(bluetooth_state() == BT_STATE_ADVERTISING, "stranger gone");
 
 	/* 6. Forgetting the phone opens the watch for a new one */
+	n.id = TEST_ID;
+	notif_store_put(&n);
 	bluetooth_forget_phone();
 	WAIT(!bluetooth_is_paired(), "bond removed");
+	TEST_ASSERT(notif_store_count() == 0, "notifications of the forgotten phone");
 
 	TEST_PASS("watch");
 }

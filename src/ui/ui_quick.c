@@ -39,7 +39,9 @@ static void on_dnd(lv_event_t *e)
 	app_settings.dnd = !app_settings.dnd;
 	app_settings_save();
 	ui_quick_refresh();
-	ui_toast(app_settings.dnd ? "Do not disturb: on" : "Do not disturb: off", 1500, NULL);
+	ui_toast(app_settings.dnd ? T("Do not disturb: on", "נא לא להפריע: פעיל")
+				  : T("Do not disturb: off", "נא לא להפריע: כבוי"),
+		 1500, NULL);
 }
 
 static void on_motion(lv_event_t *e)
@@ -47,14 +49,15 @@ static void on_motion(lv_event_t *e)
 	app_settings.wake_on_motion = !app_settings.wake_on_motion;
 	app_settings_save();
 	ui_quick_refresh();
-	ui_toast(app_settings.wake_on_motion ? "Wake on motion: on" : "Wake on motion: off", 1500,
-		 NULL);
+	ui_toast(app_settings.wake_on_motion ? T("Wake on motion: on", "הדלקה בתנועה: פעיל")
+					     : T("Wake on motion: off", "הדלקה בתנועה: כבוי"),
+		 1500, NULL);
 }
 
 static void on_find(lv_event_t *e)
 {
 	if (!phone.ready) {
-		ui_toast("Phone not connected", 1500, NULL);
+		ui_toast(T("Phone not connected", "הטלפון לא מחובר"), 1500, NULL);
 		return;
 	}
 	link_find_phone(!phone.finding_phone);
@@ -76,16 +79,16 @@ static void on_forget_picked(int index)
 {
 	if (index == 0) {
 		bluetooth_forget_phone();
-		ui_toast("Phone forgotten", 2000, NULL);
+		ui_toast(T("Phone forgotten", "הטלפון נשכח"), 2000, NULL);
 	}
 }
 
 static void on_forget(lv_event_t *e)
 {
-	static const char *const choices[] = {"Forget phone", "Cancel"};
+	const char *choices[] = {T("Forget phone", "שכח טלפון"), T("Cancel", "ביטול")};
 
 	if (!bluetooth_is_paired()) {
-		ui_toast("No phone paired", 1500, NULL);
+		ui_toast(T("No phone paired", "לא מוצמד טלפון"), 1500, NULL);
 		return;
 	}
 	ui_menu_open(choices, ARRAY_SIZE(choices), on_forget_picked);
@@ -146,9 +149,9 @@ void ui_quick_refresh(void)
 	char text[48];
 
 	snprintf(text, sizeof(text), "%s\nv%s",
-		 phone.ready             ? "Phone connected"
-		 : bluetooth_is_paired() ? "Phone away"
-					 : "Not paired",
+		 phone.ready             ? T("Phone connected", "הטלפון מחובר")
+		 : bluetooth_is_paired() ? T("Phone away", "הטלפון רחוק")
+					 : T("Not paired", "לא מוצמד"),
 		 APP_VERSION_STRING);
 	ui_set_text(info, text);
 
@@ -157,9 +160,9 @@ void ui_quick_refresh(void)
 	lv_obj_set_style_bg_color(btn_motion, app_settings.wake_on_motion ? C_ACCENT : C_CARD, 0);
 
 	if (app_settings.screen_timeout == 0) {
-		ui_set_text(timeout_label, "On");
+		ui_set_text(timeout_label, T("On", "תמיד"));
 	} else {
-		snprintf(text, sizeof(text), "%us", app_settings.screen_timeout);
-		ui_set_text(timeout_label, text);
+		snprintf(text, sizeof(text), T("%us", "%u שנ'"), app_settings.screen_timeout);
+		ui_set_phone_text(timeout_label, text);
 	}
 }

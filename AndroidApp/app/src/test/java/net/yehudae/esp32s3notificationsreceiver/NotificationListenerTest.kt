@@ -14,6 +14,7 @@ import android.text.style.StyleSpan
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -76,8 +77,50 @@ class NotificationListenerTest {
         (1..4).forEach { style.addMessage("m$it", it.toLong(), dana) }
         val n = read(builder().setStyle(style).setCategory(Notification.CATEGORY_MESSAGE).build())!!
         assertEquals("Family", n.title)
-        assertEquals("Dana: m2\nDana: m3\nDana: m4", n.text)
+        assertEquals("Dana: m4\nDana: m3\nDana: m2", n.text)
         assertEquals(Category.MESSAGE, n.category)
+    }
+
+    private val dana = Person.Builder().setName("Dana").build()
+
+    private fun chat(vararg messages: Pair<String, Person?>): Notification {
+        val style = Notification.MessagingStyle(Person.Builder().setName("Me").build())
+        messages.forEachIndexed { i, (text, from) -> style.addMessage(text, i.toLong(), from) }
+        return builder().setStyle(style).build()
+    }
+
+    @Test
+    fun theNewestMessageSurvivesTheCut() {
+        val long = "א".repeat(300)
+        val text = read(chat(long to dana, long to dana, "news" to dana))!!.text
+        assertTrue(Protocol.utf8(text, Protocol.MAX_TEXT).toString(Charsets.UTF_8).startsWith("news"))
+    }
+
+    @Test
+    fun ownReplyIsNotNews() {
+        val before = read(chat("hi" to dana))!!
+        val after = read(chat("hi" to dana, "my answer" to null))!!
+        assertFalse(before.silent)
+        assertTrue(after.silent)
+        assertEquals("the watch already has it", before.revision, after.revision)
+        assertEquals("hi", after.text)
+        assertFalse(read(chat("hi" to dana, "my answer" to null, "ok" to dana))!!.silent)
+    }
+
+    @Test
+    fun hiddenMessagesAreStillDifferent() {
+        settings.hideContent = true
+        val one = read(chat("ok" to dana))!!
+        val two = read(chat("ok" to dana, "ok" to dana))!!
+        assertEquals(one.text, two.text)
+        assertNotEquals(one.revision, two.revision)
+        assertEquals(one.revision, read(chat("ok" to dana))!!.revision)
+    }
+
+    @Test
+    fun alertOnceIsRead() {
+        assertTrue(read(builder().setOnlyAlertOnce(true).build())!!.alertOnce)
+        assertFalse(read(builder().build())!!.alertOnce)
     }
 
     @Test
@@ -113,6 +156,8 @@ class NotificationListenerTest {
         )
         val incoming = call(Notification.CallStyle.forIncomingCall(person, i, i))
         assertEquals("Dana", reader.readCall(incoming)?.name)
+        settings.hideContent = true
+        assertFalse("Dana" in reader.readCall(incoming)!!.name)
         assertNotNull(reader.callIntent(incoming.notification, answer = true))
         assertNotNull(reader.callIntent(incoming.notification, answer = false))
         assertNull(reader.readCall(call(Notification.CallStyle.forOngoingCall(person, i))))
@@ -132,7 +177,7 @@ class NotificationListenerTest {
         val shadow = shadowOf(listener) as ShadowNotificationListenerService
         shadow.addActiveNotification(sbn(n))
 
-        val shown = listener.current().single()
+        val shown = listener.current()!!.single()
         assertEquals(
             listOf(NotificationAction("Mark read", false), NotificationAction("Reply", true)),
             shown.actions
@@ -155,6 +200,6 @@ class NotificationListenerTest {
         assertEquals("read", shadowOf(app).broadcastIntents.last().action)
 
         listener.dismiss(shown.id)
-        assertTrue(listener.current().isEmpty())
+        assertTrue(listener.current()!!.isEmpty())
     }
 }

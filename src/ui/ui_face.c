@@ -16,6 +16,12 @@ static lv_obj_t *pill;
 static lv_obj_t *pill_label;
 static lv_obj_t *arc;
 
+static const char *const hebrew_days[] = {"ראשון", "שני",   "שלישי", "רביעי",
+					  "חמישי", "שישי", "שבת"};
+static const char *const hebrew_months[] = {"ינואר", "פברואר", "מרץ",    "אפריל",
+					    "מאי",   "יוני",   "יולי",   "אוגוסט",
+					    "ספטמבר", "אוקטובר", "נובמבר", "דצמבר"};
+
 static void on_gesture(lv_event_t *e)
 {
 	switch (ui_gesture()) {
@@ -131,22 +137,28 @@ static void refresh_batteries(void)
 
 void ui_face_refresh(void)
 {
-	char text[32];
+	char text[48];
 	struct tm now;
 	int unread = notif_store_unread();
 
 	if (timekeeping_local(timekeeping_now(), &now)) {
 		snprintf(text, sizeof(text), "%02d:%02d", now.tm_hour, now.tm_min);
 		ui_set_text(clock_label, text);
-		strftime(text, sizeof(text), "%a, %d %b", &now);
-		ui_set_text(date, text);
+		if (app_settings.hebrew) {
+			snprintf(text, sizeof(text), "%s, %d ב%s", hebrew_days[now.tm_wday],
+				 now.tm_mday, hebrew_months[now.tm_mon]);
+		} else {
+			strftime(text, sizeof(text), "%a, %d %b", &now);
+		}
+		ui_set_phone_text(date, text);
 	} else {
 		ui_set_text(clock_label, "--:--");
-		ui_set_text(date, bluetooth_is_paired() ? "Waiting for phone" : "Pair in the app");
+		ui_set_text(date, bluetooth_is_paired() ? T("Waiting for phone", "ממתין לטלפון")
+						      : T("Pair in the app", "הצמד מהאפליקציה"));
 	}
 
-	snprintf(text, sizeof(text), "%d new", unread);
-	ui_set_text(pill_label, text);
+	snprintf(text, sizeof(text), T("%d new", "%d חדשות"), unread);
+	ui_set_phone_text(pill_label, text);
 	ui_set_visible(pill, unread > 0);
 
 	refresh_status();

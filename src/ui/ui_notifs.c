@@ -25,6 +25,11 @@ static bool has_shown;
 static uint32_t pending_delete;
 static bool has_pending;
 static lv_timer_t *delete_timer;
+static bool hint_waiting; /* for the undo to finish */
+
+/* What the open menu acts on. Not `shown`: that may change under the menu. */
+static struct notification target;
+static bool has_target;
 static uint8_t picked_action;
 
 static lv_color_t category_color(const struct notification *n)
@@ -66,6 +71,7 @@ static void show_index(int index)
 	has_shown = notif_store_get(index, &n);
 	ui_set_visible(content, has_shown);
 	ui_set_visible(empty, !has_shown);
+	ui_set_text(empty, T("All clear", "אין התראות"));
 	if (!has_shown) {
 		return;
 	}
@@ -94,8 +100,23 @@ static void show_index(int index)
 	}
 }
 
+/* The user chose what to do with one notification, in the form it had */
+static void check_target(void)
+{
+	static struct notification now;
+
+	if (has_target && (!notif_store_get(notif_store_index_of(target.id), &now) ||
+			   now.action_count != target.action_count ||
+			   memcmp(now.actions, target.actions, sizeof(now.actions)) != 0)) {
+		has_target = false;
+		ui_menu_close();
+	}
+}
+
 void ui_notifs_refresh(void)
 {
+	check_target();
+
 	int index = has_shown ? notif_store_index_of(shown.id) : 0;
 
 	show_index(MAX(index, 0));
@@ -103,7 +124,31 @@ void ui_notifs_refresh(void)
 
 void ui_notifs_show_latest(void)
 {
+	has_target = false;
+	ui_menu_close();
 	show_index(0);
+}
+
+void ui_notifs_show_priority(void)
+{
+	static struct notification n;
+
+	for (int i = 0; notif_store_get(i, &n); i++) {
+		if (n.priority && !n.read) {
+			show_index(i);
+			return;
+		}
+	}
+	show_index(0);
+}
+
+void ui_notifs_hint_new(void)
+{
+	if (has_pending) {
+		hint_waiting = true; /* the undo is more urgent */
+		return;
+	}
+	ui_toast(T("New notification", "התראה חדשה"), 2500, ui_notifs_show_latest);
 }
 
 static void step(int delta)
@@ -125,14 +170,23 @@ static void commit_delete(void)
 		delete_timer = NULL;
 	}
 	if (has_pending) {
+		uint32_t revision;
+
 		has_pending = false;
-		link_dismiss(pending_delete);
+		/* A new message in the same chat brought it back: that one stays */
+		if (notif_store_remove_hidden(pending_delete, &revision)) {
+			link_dismiss(pending_delete, revision);
+		}
 	}
 }
 
 static void on_delete_timer(lv_timer_t *timer)
 {
 	commit_delete();
+	if (hint_waiting) {
+		hint_waiting = false;
+		ui_notifs_hint_new();
+	}
 }
 
 static void undo_delete(void)
@@ -163,7 +217,7 @@ static void delete_shown(void)
 	has_pending = true;
 	notif_store_set_hidden(pending_delete, true);
 	delete_timer = lv_timer_create(on_delete_timer, UNDO_MS, NULL);
-	ui_toast("Deleted. Tap to undo", UNDO_MS, undo_delete);
+	ui_toast(T("Deleted. Tap to undo", "נמחק. הקש לביטול"), UNDO_MS, undo_delete);
 
 	show_index(MIN(index, MAX(notif_store_count() - 1, 0)));
 }
@@ -174,6 +228,8 @@ void ui_notifs_leave(void)
 		ui_toast_hide();
 	}
 	commit_delete();
+	hint_waiting = false;
+	has_target = false;
 	has_shown = false; /* next time start from the newest */
 	ui_menu_close();
 }
@@ -182,35 +238,46 @@ void ui_notifs_leave(void)
 
 static void on_reply_picked(int index)
 {
-	link_reply(shown.id, picked_action, index);
-	ui_toast("Reply sent", 1500, NULL);
+	int err = link_reply(target.id, picked_action, index);
+
+	has_target = false;
+	ui_toast(err ? T("Not sent", "לא נשלח") : T("Reply sent", "התשובה נשלחה"), 1500, NULL);
 }
 
 static void on_action_picked(int index)
 {
 	picked_action = index;
 
-	if (shown.actions[index].is_reply && phone.reply_count > 0) {
+	if (target.actions[index].is_reply) {
 		const char *titles[LINK_MAX_REPLIES];
 
+		if (phone.reply_count == 0) {
+			has_target = false;
+			ui_toast(T("No quick replies", "אין תשובות מהירות"), 1500, NULL);
+			return;
+		}
 		for (int i = 0; i < phone.reply_count; i++) {
 			titles[i] = phone.replies[i];
 		}
 		ui_menu_open(titles, phone.reply_count, on_reply_picked);
 		return;
 	}
-	link_action(shown.id, index);
-	ui_toast("Sent to phone", 1500, NULL);
+	int err = link_action(target.id, index);
+
+	has_target = false;
+	ui_toast(err ? T("Not sent", "לא נשלח") : T("Sent to phone", "נשלח לטלפון"), 1500, NULL);
 }
 
 static void on_actions(lv_event_t *e)
 {
 	const char *titles[NOTIF_MAX_ACTIONS];
 
-	for (int i = 0; i < shown.action_count; i++) {
-		titles[i] = shown.actions[i].title;
+	target = shown;
+	has_target = true;
+	for (int i = 0; i < target.action_count; i++) {
+		titles[i] = target.actions[i].title;
 	}
-	ui_menu_open(titles, shown.action_count, on_action_picked);
+	ui_menu_open(titles, target.action_count, on_action_picked);
 }
 
 static void on_delete(lv_event_t *e)
@@ -253,7 +320,6 @@ lv_obj_t *ui_notifs_create(void)
 	lv_obj_add_event_cb(page, on_loaded, LV_EVENT_SCREEN_LOAD_START, NULL);
 
 	empty = ui_label(page, &font_title, C_MUTED);
-	lv_label_set_text(empty, "All clear");
 	lv_obj_center(empty);
 
 	content = lv_obj_create(page);

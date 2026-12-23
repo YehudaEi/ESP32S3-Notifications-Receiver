@@ -26,7 +26,7 @@ static void remove_at(int i)
 
 static bool same_content(const struct notification *a, const struct notification *b)
 {
-	return strcmp(a->app, b->app) == 0 && strcmp(a->title, b->title) == 0 &&
+	return a->revision == b->revision && strcmp(a->app, b->app) == 0 && strcmp(a->title, b->title) == 0 &&
 	       strcmp(a->text, b->text) == 0;
 }
 
@@ -47,12 +47,21 @@ enum notif_result notif_store_put(const struct notification *n)
 		}
 		remove_at(i);
 	} else if (count == NOTIF_MAX) {
-		if (n->time < store[count - 1].time) {
+		int victim = count - 1;
+
+		/* During a sync, what the phone has not repeated so far is likely gone */
+		for (int j = count - 1; syncing && j >= 0; j--) {
+			if (!store[j].synced) {
+				victim = j;
+				break;
+			}
+		}
+		if (n->time < store[victim].time && !(syncing && !store[victim].synced)) {
 			/* Older than everything stored: nothing to evict for it */
 			k_mutex_unlock(&lock);
 			return NOTIF_UNCHANGED;
 		}
-		count--;
+		remove_at(victim);
 	}
 
 	/* A sync may arrive in any order, so the position comes from the time */
@@ -193,4 +202,18 @@ bool notif_store_set_hidden(uint32_t id, bool hidden)
 	}
 	k_mutex_unlock(&lock);
 	return i >= 0;
+}
+
+bool notif_store_remove_hidden(uint32_t id, uint32_t *revision)
+{
+	k_mutex_lock(&lock, K_FOREVER);
+	int i = find(id);
+	bool hidden = i >= 0 && store[i].hidden;
+
+	if (hidden) {
+		*revision = store[i].revision;
+		remove_at(i);
+	}
+	k_mutex_unlock(&lock);
+	return hidden;
 }

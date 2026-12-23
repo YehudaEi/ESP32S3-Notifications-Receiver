@@ -36,7 +36,7 @@ static K_SEM_DEFINE(att_sem, 0, 1);
 static K_SEM_DEFINE(pair_ok_sem, 0, 1);
 static K_SEM_DEFINE(pair_fail_sem, 0, 1);
 static K_SEM_DEFINE(secure_sem, 0, 1);
-K_MSGQ_DEFINE(event_q, 20, 8, 1);
+K_MSGQ_DEFINE(event_q, 20, 40, 1);
 
 #define TAKE(sem, what) TEST_ASSERT(k_sem_take(sem, K_SECONDS(15)) == 0, "timeout: " what)
 
@@ -330,6 +330,9 @@ static void test_phone(void)
 	TEST_ASSERT(bt_conn_get_security(conn) == BT_SECURITY_L4);
 	k_msgq_purge(&event_q);
 	subscribe();
+	for (int i = 0; i < TEST_DISMISSED; i++) {
+		expect_event(EVT_DISMISS, i);
+	}
 	expect_event(EVT_DISMISS, TEST_ID & 0xff);
 	expect_event(EVT_HELLO, PROTO_VERSION);
 	disconnect();

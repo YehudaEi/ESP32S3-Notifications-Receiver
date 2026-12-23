@@ -113,3 +113,38 @@ ZTEST(notifications, test_hidden_is_out_of_sight_but_can_return)
 	zassert_equal(notif_store_index_of(2), 0);
 	zassert_false(notif_store_set_hidden(99, true));
 }
+
+/* The phone was away, and everything on it was replaced */
+ZTEST(notifications, test_sync_into_a_full_store)
+{
+	for (int i = 0; i < NOTIF_MAX; i++) {
+		put(100 + i, 1000 + i, "gone from the phone");
+	}
+	notif_store_sync_begin();
+	for (int i = 0; i < NOTIF_MAX; i++) {
+		put(200 + i, 500 - i, "older, and still there");
+	}
+	notif_store_sync_end();
+	zassert_equal(notif_store_count(), NOTIF_MAX);
+	zassert_equal(notif_store_index_of(200), 0);
+}
+
+ZTEST(notifications, test_new_content_cancels_the_delete)
+{
+	uint32_t revision;
+
+	put(1, 100, "a");
+	notif_store_set_hidden(1, true);
+	put(1, 200, "not read yet");
+	zassert_false(notif_store_remove_hidden(1, &revision));
+	zassert_equal(notif_store_count(), 1);
+
+	struct notification n = make(2, 300, "b");
+
+	n.revision = 9;
+	notif_store_put(&n);
+	notif_store_set_hidden(2, true);
+	zassert_true(notif_store_remove_hidden(2, &revision));
+	zassert_equal(revision, 9);
+	zassert_false(notif_store_set_hidden(2, false), "it is gone");
+}

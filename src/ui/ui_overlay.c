@@ -6,16 +6,24 @@
 
 static lv_obj_t *pairing;
 static lv_obj_t *pairing_code;
+static lv_obj_t *pairing_label;
 static lv_obj_t *call;
 static lv_obj_t *call_name;
 static lv_obj_t *call_app;
 static lv_obj_t *find;
+static lv_obj_t *find_label;
 static lv_obj_t *menu;
 static void (*menu_pick)(int index);
 static lv_obj_t *toast;
 static lv_obj_t *toast_label;
 static lv_timer_t *toast_timer;
 static void (*toast_tap)(void);
+
+/* A swipe over an overlay does nothing, and above all does not press its buttons */
+static void on_swallow_gesture(lv_event_t *e)
+{
+	ui_gesture();
+}
 
 static lv_obj_t *overlay(lv_color_t color)
 {
@@ -27,6 +35,7 @@ static lv_obj_t *overlay(lv_color_t color)
 	lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
 	lv_obj_set_scrollable(o, false);
 	lv_obj_set_clickable(o, true); /* swallow touches */
+	lv_obj_set_gesture_bubble(o, false);
 	ui_set_visible(o, false);
 	return o;
 }
@@ -44,6 +53,7 @@ static void create_call(void)
 	lv_obj_t *b;
 
 	call = overlay(lv_color_hex(0x0b1a10));
+	lv_obj_add_event_cb(call, on_swallow_gesture, LV_EVENT_GESTURE, NULL);
 	label = ui_label(call, &lv_font_montserrat_28, C_GREEN);
 	lv_label_set_text(label, LV_SYMBOL_CALL);
 	lv_obj_align(label, LV_ALIGN_TOP_MID, 0, 24);
@@ -83,12 +93,9 @@ static void on_find_blink(lv_timer_t *timer)
 
 static void create_find(void)
 {
-	lv_obj_t *label;
-
 	find = overlay(C_ACCENT);
-	label = ui_label(find, &font_title, lv_color_hex(0x000000));
-	lv_label_set_text(label, "I'm here!");
-	lv_obj_center(label);
+	find_label = ui_label(find, &font_title, lv_color_hex(0x000000));
+	lv_obj_center(find_label);
 	lv_obj_add_event_cb(find, on_find_tap, LV_EVENT_CLICKED, NULL);
 	lv_timer_create(on_find_blink, 400, NULL);
 }
@@ -100,9 +107,8 @@ static void create_pairing(void)
 	lv_obj_t *label;
 
 	pairing = overlay(C_BG);
-	label = ui_label(pairing, &font_body, C_MUTED);
-	lv_label_set_text(label, "Type on the phone");
-	lv_obj_align(label, LV_ALIGN_CENTER, 0, -50);
+	pairing_label = ui_label(pairing, &font_body, C_MUTED);
+	lv_obj_align(pairing_label, LV_ALIGN_CENTER, 0, -50);
 	pairing_code = ui_label(pairing, &lv_font_montserrat_46, C_TEXT);
 	lv_obj_center(pairing_code);
 	label = ui_label(pairing, &lv_font_montserrat_28, C_ACCENT);
@@ -147,7 +153,6 @@ void ui_menu_open(const char *const *titles, int count, void (*on_pick)(int inde
 	lv_obj_set_style_pad_row(menu, 8, 0);
 	/* Room to bring the first and last items to the wide part of the circle */
 	lv_obj_set_style_pad_ver(menu, count <= 3 ? 0 : 50, 0);
-	lv_obj_set_gesture_bubble(menu, false);
 	lv_obj_add_event_cb(menu, on_menu_gesture, LV_EVENT_GESTURE, NULL);
 
 	for (int i = 0; i < count; i++) {
@@ -267,11 +272,13 @@ void ui_overlay_refresh(void)
 		snprintf(text, sizeof(text), "%06d", passkey);
 		ui_set_text(pairing_code, text);
 	}
+	ui_set_text(pairing_label, T("Type on the phone", "הקלד בטלפון"));
 	ui_set_visible(pairing, passkey >= 0);
 
 	ui_set_phone_text(call_name, phone.call_name);
-	ui_set_text(call_app, phone.call_app);
+	ui_set_phone_text(call_app, phone.call_app);
 	ui_set_visible(call, phone.call_active);
 
+	ui_set_text(find_label, T("I'm here!", "אני כאן!"));
 	ui_set_visible(find, phone.find_watch);
 }

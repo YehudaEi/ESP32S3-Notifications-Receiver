@@ -33,9 +33,16 @@ class WatchConnection(
         fun onPairing()
         fun onEvent(event: WatchEvent)
         fun onWatchBattery(percent: Int)
-        /** [connected]: it got as far as a connection. [pairingFailed]: the user has to act. */
-        fun onClosed(connected: Boolean, pairingFailed: Boolean)
+        fun onClosed(end: End)
     }
+
+    /**
+     * How a connection ended. [connected]: it got as far as a radio link.
+     * [pairingFailed]: the user has to act. [signalLost]: nothing is wrong, only far.
+     */
+    data class End(
+        val connected: Boolean, val pairingFailed: Boolean = false, val signalLost: Boolean = false,
+    )
 
     private class Op(val critical: Boolean, val start: (BluetoothGatt) -> Boolean)
 
@@ -50,7 +57,7 @@ class WatchConnection(
     private var closed = false
     private val timeout = Runnable {
         Log.w(TAG, "Operation timed out")
-        close()
+        close(signalLost = true)
     }
 
     fun open() {
@@ -66,7 +73,7 @@ class WatchConnection(
         if (gatt == null) handler.post { close() }
     }
 
-    fun close(pairingFailed: Boolean = false) {
+    fun close(pairingFailed: Boolean = false, signalLost: Boolean = false) {
         if (closed) return
         closed = true
         handler.removeCallbacks(timeout)
@@ -75,7 +82,7 @@ class WatchConnection(
         gatt?.disconnect()
         gatt?.close()
         gatt = null
-        listener.onClosed(connected, pairingFailed)
+        listener.onClosed(End(connected, pairingFailed, signalLost))
     }
 
     fun send(message: ByteArray) {
@@ -177,7 +184,7 @@ class WatchConnection(
             if (closed) return
             if (newState != BluetoothProfile.STATE_CONNECTED) {
                 Log.i(TAG, "Disconnected, status $status")
-                close(pairingFailed = pairing)
+                close(pairingFailed = pairing, signalLost = status in SIGNAL_LOST)
                 return
             }
             connected = true
@@ -256,6 +263,9 @@ class WatchConnection(
         private const val MIN_MTU = 23
         private const val ATT_HEADER = 3
         private const val OP_TIMEOUT_MS = 15_000L
+
+        /** Supervision timeout, LMP timeout, failed to establish, and Android's own names. */
+        val SIGNAL_LOST = setOf(0x08, 0x22, 0x3e, 0x85, 0x93)
 
         val SERVICE: UUID = UUID.fromString("12345678-1234-1234-1234-123456789abc")
         private val RX = UUID.fromString("87654321-4321-4321-4321-cba987654321")

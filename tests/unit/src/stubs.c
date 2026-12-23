@@ -1,6 +1,7 @@
 #include "stubs.h"
 
 #include <errno.h>
+#include <limits.h>
 #include <string.h>
 #include <zephyr/sys/byteorder.h>
 #include <zephyr/sys/util.h>
@@ -13,6 +14,7 @@ uint8_t sent[32][20];
 size_t sent_len[32];
 int sent_count;
 int transport_error;
+int sent_room;
 uint32_t posted;
 
 int transport_send(const uint8_t *data, size_t len)
@@ -20,6 +22,10 @@ int transport_send(const uint8_t *data, size_t len)
 	if (transport_error) {
 		return transport_error;
 	}
+	if (sent_room == 0) {
+		return -ENOMEM;
+	}
+	sent_room--;
 	if (sent_count < (int)ARRAY_SIZE(sent) && len <= sizeof(sent[0])) {
 		memcpy(sent[sent_count], data, len);
 		sent_len[sent_count++] = len;
@@ -41,6 +47,7 @@ void stubs_reset(void)
 {
 	sent_count = 0;
 	transport_error = 0;
+	sent_room = INT_MAX;
 	posted = 0;
 }
 

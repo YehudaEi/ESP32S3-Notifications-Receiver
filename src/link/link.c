@@ -13,14 +13,19 @@
 
 LOG_MODULE_REGISTER(link, LOG_LEVEL_INF);
 
-#define PENDING_DISMISS_MAX 16
+#define PENDING_DISMISS_MAX NOTIF_MAX
+
+struct dismissal {
+	uint32_t id;
+	uint32_t revision;
+};
 
 static struct proto_reassembler reassembler; /* transport thread only */
 static struct notification incoming;         /* transport thread only, too big for its stack */
 
 static K_MUTEX_DEFINE(lock); /* guards everything below */
 static struct phone_state state;
-static uint32_t pending_dismiss[PENDING_DISMISS_MAX];
+static struct dismissal pending_dismiss[PENDING_DISMISS_MAX];
 static int pending_dismiss_count;
 
 /* ---- Outgoing ---------------------------------------------------------- */
@@ -44,15 +49,6 @@ static int send(const struct proto_event *evt)
 	return err;
 }
 
-static int send_id(enum proto_evt type, uint32_t id)
-{
-	struct proto_event evt;
-
-	proto_event_init(&evt, type);
-	proto_event_add(&evt, TAG_ID, id, 4);
-	return send(&evt);
-}
-
 static int send_plain(enum proto_evt type)
 {
 	struct proto_event evt;
@@ -61,12 +57,24 @@ static int send_plain(enum proto_evt type)
 	return send(&evt);
 }
 
-void link_dismiss(uint32_t id)
+static int send_dismiss(const struct dismissal *d)
 {
+	struct proto_event evt;
+
+	proto_event_init(&evt, EVT_DISMISS);
+	proto_event_add(&evt, TAG_ID, d->id, 4);
+	proto_event_add(&evt, TAG_REVISION, d->revision, 4);
+	return send(&evt);
+}
+
+void link_dismiss(uint32_t id, uint32_t revision)
+{
+	const struct dismissal d = {.id = id, .revision = revision};
+
 	notif_store_remove(id);
 	ui_post(UI_EVT_NOTIFS);
 
-	if (is_ready() && send_id(EVT_DISMISS, id) == 0) {
+	if (is_ready() && send_dismiss(&d) == 0) {
 		return;
 	}
 
@@ -77,7 +85,7 @@ void link_dismiss(uint32_t id)
 			sizeof(pending_dismiss) - sizeof(pending_dismiss[0]));
 		pending_dismiss_count--;
 	}
-	pending_dismiss[pending_dismiss_count++] = id;
+	pending_dismiss[pending_dismiss_count++] = d;
 	k_mutex_unlock(&lock);
 }
 
@@ -123,17 +131,17 @@ void link_media_key(enum media_key key)
 	send(&evt);
 }
 
-void link_action(uint32_t id, uint8_t action)
+int link_action(uint32_t id, uint8_t action)
 {
 	struct proto_event evt;
 
 	proto_event_init(&evt, EVT_ACTION);
 	proto_event_add(&evt, TAG_ID, id, 4);
 	proto_event_add(&evt, TAG_INDEX, action, 1);
-	send(&evt);
+	return send(&evt);
 }
 
-void link_reply(uint32_t id, uint8_t action, uint8_t reply)
+int link_reply(uint32_t id, uint8_t action, uint8_t reply)
 {
 	struct proto_event evt;
 
@@ -141,7 +149,7 @@ void link_reply(uint32_t id, uint8_t action, uint8_t reply)
 	proto_event_add(&evt, TAG_ID, id, 4);
 	proto_event_add(&evt, TAG_INDEX, action, 1);
 	proto_event_add(&evt, TAG_KEY, reply, 1);
-	send(&evt);
+	return send(&evt);
 }
 
 void link_call_action(enum call_action action)
@@ -176,52 +184,91 @@ void link_get_state(struct phone_state *out)
 	k_mutex_unlock(&lock);
 }
 
-static void flush_pending_dismissals(void)
+/* One leaves the list only after it was sent */
+static int flush_pending_dismissals(void)
 {
-	uint32_t ids[PENDING_DISMISS_MAX];
-	int n;
+	while (true) {
+		struct dismissal d;
+		int err;
 
-	k_mutex_lock(&lock, K_FOREVER);
-	n = pending_dismiss_count;
-	memcpy(ids, pending_dismiss, sizeof(ids));
-	pending_dismiss_count = 0;
-	k_mutex_unlock(&lock);
+		k_mutex_lock(&lock, K_FOREVER);
+		if (pending_dismiss_count == 0) {
+			k_mutex_unlock(&lock);
+			return 0;
+		}
+		d = pending_dismiss[0];
+		k_mutex_unlock(&lock);
 
-	for (int i = 0; i < n; i++) {
-		send_id(EVT_DISMISS, ids[i]);
+		err = send_dismiss(&d);
+		if (err) {
+			return err;
+		}
+
+		k_mutex_lock(&lock, K_FOREVER);
+		if (pending_dismiss_count > 0 && pending_dismiss[0].id == d.id) {
+			pending_dismiss_count--;
+			memmove(&pending_dismiss[0], &pending_dismiss[1],
+				pending_dismiss_count * sizeof(pending_dismiss[0]));
+		}
+		k_mutex_unlock(&lock);
 	}
 }
 
-void link_set_ready(bool ready)
+static int send_hello(void)
 {
+	struct proto_event evt;
+	int level = battery_percent();
+
+	proto_event_init(&evt, EVT_HELLO);
+	proto_event_add(&evt, TAG_VERSION, PROTO_VERSION, 1);
+	if (level >= 0) {
+		proto_event_add(&evt, TAG_BATTERY, level, 1);
+	}
+	return send(&evt);
+}
+
+static void forget_live_state(void)
+{
+	/* Whatever was live on the phone is unknown from here on */
+	state.battery_known = false;
+	state.media_active = false;
+	state.call_active = false;
+	state.find_watch = false;
+	state.finding_phone = false;
+}
+
+int link_set_ready(bool ready)
+{
+	int err = 0;
+
 	k_mutex_lock(&lock, K_FOREVER);
 	state.ready = ready;
 	if (!ready) {
-		/* Whatever was live on the phone is unknown from here on */
-		state.battery_known = false;
-		state.media_active = false;
-		state.call_active = false;
-		state.find_watch = false;
-		state.finding_phone = false;
+		forget_live_state();
 	}
 	k_mutex_unlock(&lock);
 
 	if (ready) {
-		struct proto_event evt;
-		int level = battery_percent();
-
 		/* Order matters: the phone starts a sync when it sees HELLO */
-		flush_pending_dismissals();
-
-		proto_event_init(&evt, EVT_HELLO);
-		proto_event_add(&evt, TAG_VERSION, PROTO_VERSION, 1);
-		if (level >= 0) {
-			proto_event_add(&evt, TAG_BATTERY, level, 1);
+		err = flush_pending_dismissals();
+		if (err == 0) {
+			err = send_hello();
 		}
-		send(&evt);
 	}
 
 	ui_post(UI_EVT_LINK | UI_EVT_PHONE | UI_EVT_CALL | UI_EVT_FIND_WATCH);
+	return err;
+}
+
+void link_forget(void)
+{
+	notif_store_clear();
+
+	k_mutex_lock(&lock, K_FOREVER);
+	pending_dismiss_count = 0;
+	memset(&state, 0, sizeof(state));
+	k_mutex_unlock(&lock);
+	ui_post(UI_EVT_NOTIFS | UI_EVT_LINK | UI_EVT_PHONE | UI_EVT_CALL | UI_EVT_FIND_WATCH);
 }
 
 /* ---- Incoming ---------------------------------------------------------- */
@@ -245,6 +292,9 @@ static int on_notify(struct proto_iter *it)
 			break;
 		case TAG_TIME:
 			n->time = proto_tlv_uint(&tlv, 4, 0);
+			break;
+		case TAG_REVISION:
+			n->revision = proto_tlv_uint(&tlv, 4, 0);
 			break;
 		case TAG_CATEGORY:
 			n->category = proto_tlv_uint(&tlv, 1, NOTIF_CAT_OTHER);
@@ -293,7 +343,8 @@ static int on_notify(struct proto_iter *it)
 
 	bool alert = notif_store_put(n) == NOTIF_ADDED && !n->silent;
 
-	ui_post(UI_EVT_NOTIFS | (alert ? UI_EVT_ALERT : 0));
+	ui_post(UI_EVT_NOTIFS | (alert ? UI_EVT_ALERT : 0) |
+		(alert && n->priority ? UI_EVT_ALERT_PRIORITY : 0));
 	return 0;
 }
 
@@ -365,6 +416,9 @@ static int on_state(uint8_t cmd, struct proto_iter *it)
 			break;
 		case TAG_CHARGING:
 			next.charging = proto_tlv_uint(&tlv, 1, 0);
+			break;
+		case TAG_LANGUAGE:
+			next.language = proto_tlv_uint(&tlv, 1, LANGUAGE_UNKNOWN);
 			break;
 		case TAG_TITLE:
 			if (cmd == CMD_CALL) {

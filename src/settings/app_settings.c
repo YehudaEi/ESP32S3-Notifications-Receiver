@@ -31,6 +31,7 @@ static const struct {
 	{"dnd", &app_settings.dnd, &saved.dnd, sizeof(saved.dnd)},
 	{"motion", &app_settings.wake_on_motion, &saved.wake_on_motion,
 	 sizeof(saved.wake_on_motion)},
+	{"hebrew", &app_settings.hebrew, &saved.hebrew, sizeof(saved.hebrew)},
 };
 
 static int on_load(const char *key, size_t len, settings_read_cb read_cb, void *cb_arg)
