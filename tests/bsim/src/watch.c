@@ -1,0 +1,118 @@
+/* Runs the real Bluetooth and link code, with the UI and battery replaced */
+#include <errno.h>
+#include <string.h>
+#include <zephyr/kernel.h>
+#include <zephyr/settings/settings.h>
+
+#include "babblekit/testcase.h"
+#include "bluetooth/bluetooth.h"
+#include "bs_pc_backchannel.h"
+#include "bstests.h"
+#include "link/link.h"
+#include "notifications/notifications.h"
+#include "shared.h"
+#include "ui/ui_events.h"
+
+static K_EVENT_DEFINE(events);
+
+void ui_post(uint32_t bits)
+{
+	k_event_post(&events, bits);
+}
+
+int battery_percent(void)
+{
+	return 55;
+}
+
+#define WAIT(cond, what)                                                                           \
+	do {                                                                                       \
+		int left = 400;                                                                    \
+		while (!(cond) && left-- > 0) {                                                    \
+			k_msleep(50);                                                              \
+		}                                                                                  \
+		TEST_ASSERT(cond, "timeout: " what);                                               \
+	} while (0)
+
+/* The user reads the code off the watch and types it on the phone */
+static void show_passkey(uint32_t channel)
+{
+	WAIT(bluetooth_passkey() >= 0, "passkey shown");
+	uint32_t code = bluetooth_passkey();
+
+	bs_bc_send_msg(channel, (uint8_t *)&code, sizeof(code));
+}
+
+static void test_watch(void)
+{
+	static struct notification n;
+	uint32_t phone_channel;
+	uint32_t devices[] = {DEV_PHONE};
+	uint32_t channels[] = {0};
+	uint32_t *ids = bs_open_back_channel(DEV_WATCH, devices, channels, 1);
+
+	TEST_ASSERT(ids != NULL);
+	phone_channel = ids[0];
+
+	TEST_ASSERT(settings_subsys_init() == 0);
+	TEST_ASSERT(bluetooth_init() == 0);
+	TEST_ASSERT(!bluetooth_is_paired());
+
+	/* 1. A wrong code does not pair */
+	show_passkey(phone_channel);
+	WAIT(bluetooth_passkey() < 0, "wrong code ends the pairing");
+	TEST_ASSERT(!bluetooth_is_paired());
+	TEST_ASSERT(notif_store_count() == 0, "a write got in without pairing");
+
+	/* 2. The right one does */
+	show_passkey(phone_channel);
+	WAIT(bluetooth_state() == BT_STATE_READY, "ready");
+	TEST_ASSERT(bluetooth_is_paired());
+	TEST_ASSERT(bluetooth_passkey() < 0, "the code is still on the screen");
+
+	/* 3. A long notification arrives whole */
+	WAIT(notif_store_count() == 1, "notification");
+	notif_store_get(0, &n);
+	TEST_ASSERT(n.id == TEST_ID);
+	TEST_ASSERT(strcmp(n.title, TEST_TITLE) == 0);
+	TEST_ASSERT(strcmp(n.text, TEST_TEXT) == 0, "got %s", n.text);
+
+	/* 4. Deleted out of range: the phone hears about it on reconnection */
+	WAIT(bluetooth_state() == BT_STATE_ADVERTISING, "disconnected");
+	link_dismiss(TEST_ID);
+	WAIT(bluetooth_state() == BT_STATE_READY, "bonded reconnection");
+	TEST_ASSERT(bluetooth_passkey() < 0, "a bonded phone must not need a code");
+	WAIT(bluetooth_state() == BT_STATE_ADVERTISING, "second disconnection");
+
+	/* 5. A stranger cannot pair while a phone is paired */
+	k_event_clear(&events, UI_EVT_PAIR_REJECTED);
+	TEST_ASSERT(k_event_wait(&events, UI_EVT_PAIR_REJECTED, false, K_SECONDS(20)) != 0,
+		    "the stranger was not rejected");
+	TEST_ASSERT(bluetooth_passkey() < 0, "a code was shown to a stranger");
+	TEST_ASSERT(bluetooth_is_paired());
+	WAIT(bluetooth_state() == BT_STATE_ADVERTISING, "stranger gone");
+
+	/* 6. Forgetting the phone opens the watch for a new one */
+	bluetooth_forget_phone();
+	WAIT(!bluetooth_is_paired(), "bond removed");
+
+	TEST_PASS("watch");
+}
+
+static const struct bst_test_instance tests[] = {
+	{.test_id = "watch", .test_main_f = test_watch},
+	BSTEST_END_MARKER,
+};
+
+static struct bst_test_list *install(struct bst_test_list *list)
+{
+	return bst_add_tests(list, tests);
+}
+
+bst_test_install_t test_installers[] = {install, NULL};
+
+int main(void)
+{
+	bst_main();
+	return 0;
+}
