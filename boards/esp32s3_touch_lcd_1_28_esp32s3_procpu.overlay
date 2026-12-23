@@ -1,0 +1,67 @@
+#include <zephyr/dt-bindings/adc/adc.h>
+
+/ {
+	/* BAT_ADC: the cell through 200k/100k */
+	vbatt: vbatt {
+		compatible = "voltage-divider";
+		io-channels = <&adc0 0>;
+		output-ohms = <100000>;
+		full-ohms = <300000>;
+		skip-calibration;
+	};
+
+	lvgl_pointer {
+		compatible = "zephyr,lvgl-pointer-input";
+		input = <&cst816s>;
+	};
+};
+
+/* 250 Hz from the board file is visible as flicker at low brightness */
+&pwm_lcd0 {
+	pwms = <&ledc0 0 PWM_KHZ(20) PWM_POLARITY_NORMAL>;
+};
+
+/* The board file also routes PWM to GPIO5 and GPIO4. Those are the touch and
+ * IMU interrupt lines here, so only the backlight channel is kept.
+ */
+&ledc0_default {
+	group1 {
+		pinmux = <LEDC_CH0_GPIO2>;
+		output-enable;
+	};
+};
+
+&ledc0 {
+	/delete-node/ channel1@1;
+	/delete-node/ channel2@2;
+};
+
+&i2c1 {
+	clock-frequency = <I2C_BITRATE_FAST>;
+
+	qmi8658: qmi8658a@6b {
+		compatible = "qst,qmi8658a";
+		reg = <0x6b>;
+		accel-fs = <4>;
+		accel-odr = <28>;
+		gyro-odr = <28>;
+	};
+};
+
+&adc0 {
+	status = "okay";
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	channel@0 {
+		reg = <0>;
+		zephyr,gain = "ADC_GAIN_1_4";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,resolution = <12>;
+	};
+};
+
+&wifi {
+	status = "disabled";
+};

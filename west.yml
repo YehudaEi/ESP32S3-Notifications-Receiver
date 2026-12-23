@@ -1,0 +1,21 @@
+manifest:
+  self:
+    path: ynotificator
+
+  remotes:
+    - name: zephyrproject-rtos
+      url-base: https://github.com/zephyrproject-rtos
+
+  projects:
+    - name: zephyr
+      remote: zephyrproject-rtos
+      revision: v4.5.1
+      import:
+        # Only what this application builds with
+        name-allowlist:
+          - cmsis_6
+          - hal_espressif
+          - lvgl
+          - mbedtls
+          - tf-psa-crypto
+          - picolibc

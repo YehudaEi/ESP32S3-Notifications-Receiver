@@ -1,0 +1,13 @@
+#ifndef TEXT_BIDI_H_
+#define TEXT_BIDI_H_
+
+#include <stddef.h>
+
+/*
+ * LVGL reverses the parts of 054-1234567, 10:30 or 23/12 inside right-to-left
+ * text. Wrapping such numbers in LEFT-TO-RIGHT MARKs keeps them whole. Text
+ * without right-to-left letters is copied as is.
+ */
+void bidi_protect_numbers(char *dst, size_t dst_size, const char *src);
+
+#endif /* TEXT_BIDI_H_ */
