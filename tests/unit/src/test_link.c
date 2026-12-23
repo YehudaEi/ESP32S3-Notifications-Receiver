@@ -123,8 +123,8 @@ ZTEST(link, test_hello_follows_offline_dismissals)
 	stubs_reset();
 	build_notify(5, 0, "a");
 	msg_send(&m, 20);
-	link_dismiss(5);
-	link_dismiss(6);
+	link_dismiss(5, 0);
+	link_dismiss(6, 0);
 	zassert_equal(sent_count, 0);
 
 	link_set_ready(true);
@@ -145,12 +145,106 @@ ZTEST(link, test_hello_follows_offline_dismissals)
 ZTEST(link, test_failed_dismiss_is_retried_on_the_next_connection)
 {
 	transport_error = -ENOTCONN;
-	link_dismiss(9);
+	link_dismiss(9, 0);
 	transport_error = 0;
 	link_set_ready(false);
 	link_set_ready(true);
 	zassert_equal(sent[0][1], EVT_DISMISS);
 	zassert_equal(sent[0][5], 9);
+}
+
+ZTEST(link, test_nothing_is_lost_when_the_buffers_run_out)
+{
+	int events = 0;
+	int calls = 0;
+
+	link_set_ready(false);
+	for (int i = 0; i < 20; i++) {
+		link_dismiss(100 + i, 7);
+	}
+	stubs_reset();
+	do {
+		sent_room = 3;
+		calls++;
+	} while (link_set_ready(true) != 0 && calls < 20);
+
+	zassert_equal(sent_count, 21);
+	for (; events < 20; events++) {
+		zassert_equal(sent[events][1], EVT_DISMISS);
+		zassert_equal(sent[events][5], 100 + events, "each one once, in order");
+	}
+	zassert_equal(sent[20][1], EVT_HELLO, "and only then hello");
+}
+
+ZTEST(link, test_dismiss_says_which_content_was_seen)
+{
+	const uint8_t expected[] = {0xc0, EVT_DISMISS, TAG_ID, 4, 0, 5, 0, 0, 0,
+				    TAG_REVISION, 4, 0, 0x44, 0x33, 0x22, 0x11};
+
+	link_dismiss(5, 0x11223344);
+	zassert_equal(sent_len[0], sizeof(expected));
+	zassert_mem_equal(sent[0], expected, sizeof(expected));
+}
+
+/* The phone hides the content, so every message in a chat looks the same */
+ZTEST(link, test_new_revision_of_the_same_text_alerts)
+{
+	build_notify(7, 0, "New notification");
+	msg_u32(&m, TAG_REVISION, 1);
+	msg_send(&m, 20);
+	posted = 0;
+	msg_send(&m, 20);
+	zassert_false(posted & UI_EVT_ALERT);
+	build_notify(7, 0, "New notification");
+	msg_u32(&m, TAG_REVISION, 2);
+	msg_send(&m, 20);
+	zassert_true(posted & UI_EVT_ALERT);
+	zassert_false(posted & UI_EVT_ALERT_PRIORITY);
+	build_notify(8, NOTIFY_FLAG_PRIORITY, "a");
+	msg_send(&m, 20);
+	zassert_true(posted & UI_EVT_ALERT_PRIORITY);
+}
+
+ZTEST(link, test_forgetting_the_phone_leaves_nothing_of_it)
+{
+	link_set_ready(false);
+	build_notify(7, 0, "private");
+	msg_send(&m, 20);
+	link_dismiss(8, 0);
+	msg_begin(&m, CMD_REPLIES);
+	msg_str(&m, TAG_REPLY, "yes");
+	msg_send(&m, 20);
+
+	link_forget();
+	zassert_equal(notif_store_count(), 0);
+	link_get_state(&st);
+	zassert_equal(st.reply_count, 0);
+	stubs_reset();
+	link_set_ready(true);
+	zassert_equal(sent_count, 1, "the next phone gets only a hello");
+	zassert_equal(sent[0][1], EVT_HELLO);
+}
+
+ZTEST(link, test_failed_reply_and_action_are_reported)
+{
+	zassert_ok(link_reply(1, 0, 0));
+	zassert_ok(link_action(1, 0));
+	transport_error = -ENOTCONN;
+	zassert_not_ok(link_reply(1, 0, 0));
+	zassert_not_ok(link_action(1, 0));
+}
+
+ZTEST(link, test_language_follows_the_phone)
+{
+	msg_begin(&m, CMD_PHONE_STATUS);
+	msg_u8(&m, TAG_LANGUAGE, LANGUAGE_HEBREW);
+	zassert_ok(msg_send(&m, 20));
+	/* Older messages do not say, and change nothing */
+	msg_begin(&m, CMD_PHONE_STATUS);
+	msg_u8(&m, TAG_BATTERY, 80);
+	zassert_ok(msg_send(&m, 20));
+	link_get_state(&st);
+	zassert_equal(st.language, LANGUAGE_HEBREW);
 }
 
 ZTEST(link, test_reply_event_bytes)
@@ -248,15 +342,17 @@ ZTEST(link, test_phone_reports_that_it_stopped_ringing)
 ZTEST(link, test_the_specification_example)
 {
 	const uint8_t frame[] = {0xc0, 0x01, 0x01, 0x04, 0x00, 0x44, 0x33, 0x22, 0x11, 0x02, 0x04,
-				 0x00, 0xe8, 0x03, 0x00, 0x00, 0x03, 0x01, 0x00, 0x01, 0x04, 0x01,
-				 0x00, 0x01, 0x05, 0x02, 0x00, 0x57, 0x41, 0x06, 0x06, 0x00, 0xd7,
-				 0x90, 0xd7, 0x9e, 0xd7, 0x90, 0x07, 0x02, 0x00, 0x48, 0x69, 0x08,
-				 0x03, 0x00, 0x01, 0x52, 0x65};
+				 0x00, 0xe8, 0x03, 0x00, 0x00, 0x13, 0x04, 0x00, 0x05, 0x00, 0x00,
+				 0x00, 0x03, 0x01, 0x00, 0x01, 0x04, 0x01, 0x00, 0x01, 0x05, 0x02,
+				 0x00, 0x57, 0x41, 0x06, 0x06, 0x00, 0xd7, 0x90, 0xd7, 0x9e, 0xd7,
+				 0x90, 0x07, 0x02, 0x00, 0x48, 0x69, 0x08, 0x03, 0x00, 0x01, 0x52,
+				 0x65};
 
 	zassert_ok(link_receive(frame, sizeof(frame)));
 	zassert_true(notif_store_get(0, &n));
 	zassert_equal(n.id, 0x11223344);
 	zassert_equal(n.time, 1000);
+	zassert_equal(n.revision, 5);
 	zassert_equal(n.category, NOTIF_CAT_MESSAGE);
 	zassert_true(n.priority);
 	zassert_str_equal(n.app, "WA");

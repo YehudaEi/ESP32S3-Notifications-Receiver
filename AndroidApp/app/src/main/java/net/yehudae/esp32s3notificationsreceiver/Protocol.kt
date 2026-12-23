@@ -58,11 +58,15 @@ object Protocol {
         const val INDEX = 16
         const val KEY = 17
         const val VERSION = 18
+        const val REVISION = 19
+        const val LANGUAGE = 20
     }
 
     const val FLAG_PRIORITY = 1
     const val FLAG_SILENT = 2
     const val ACTION_REPLY = 1
+    const val LANGUAGE_ENGLISH = 1
+    const val LANGUAGE_HEBREW = 2
 
     /* What the watch has room for, in UTF-8 bytes */
     const val MAX_APP = 31
@@ -96,7 +100,7 @@ object Protocol {
         val key = fields[Tag.KEY]
         return when (frame[1].toInt() and 0xff) {
             Evt.HELLO -> WatchEvent.Hello(fields[Tag.VERSION] ?: return null, fields[Tag.BATTERY])
-            Evt.DISMISS -> WatchEvent.Dismiss(id ?: return null)
+            Evt.DISMISS -> WatchEvent.Dismiss(id ?: return null, fields[Tag.REVISION])
             Evt.DISMISS_ALL -> WatchEvent.DismissAll
             Evt.FIND_PHONE -> WatchEvent.FindPhone(fields[Tag.ON] == 1)
             Evt.SYNC_REQUEST -> WatchEvent.SyncRequest
@@ -146,7 +150,8 @@ enum class Category { OTHER, MESSAGE, EMAIL, SOCIAL, CALENDAR, CALL, ALARM }
 
 sealed interface WatchEvent {
     data class Hello(val version: Int, val battery: Int?) : WatchEvent
-    data class Dismiss(val id: Int) : WatchEvent
+    /** [revision] is what the user saw when deleting. */
+    data class Dismiss(val id: Int, val revision: Int?) : WatchEvent
     data object DismissAll : WatchEvent
     data class FindPhone(val on: Boolean) : WatchEvent
     data object SyncRequest : WatchEvent

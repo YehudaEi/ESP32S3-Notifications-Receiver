@@ -21,6 +21,7 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import java.util.Locale
 import java.util.TimeZone
 
 enum class Link {
@@ -45,10 +46,6 @@ data class UiState(
 @SuppressLint("StaticFieldLeak") // Holds the application context
 object WatchController : Phone, WatchConnection.Listener {
     private const val TAG = "WatchController"
-    private const val RETRY_MIN_MS = 2_000L
-    private const val RETRY_MAX_MS = 60_000L
-    /** That many connections in a row that never got to HELLO mean the pairing is gone. */
-    private const val MAX_FAILED_SETUPS = 4
     /** The app side of the watch's own limit. */
     private const val SETUP_TIMEOUT_MS = 60_000L
     private const val IDLE_AFTER_MS = 10_000L
@@ -65,8 +62,7 @@ object WatchController : Phone, WatchConnection.Listener {
     private val session = WatchSession(this) { connection?.send(it) }
     private var connection: WatchConnection? = null
     private var listener: NotificationListener? = null
-    private var retryMs = RETRY_MIN_MS
-    private var failedSetups = 0
+    private val policy = RetryPolicy()
     private var stopped: Link? = null
     private val retry = Runnable { connect() }
     private val setupTimeout = Runnable { connection?.close() }
@@ -85,6 +81,7 @@ object WatchController : Phone, WatchConnection.Listener {
             addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
             addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
             addAction(Intent.ACTION_BATTERY_CHANGED)
+            addAction(Intent.ACTION_LOCALE_CHANGED)
             addAction(Intent.ACTION_TIME_CHANGED)
             addAction(Intent.ACTION_TIMEZONE_CHANGED)
             addAction(Intent.ACTION_TIME_TICK)
@@ -127,8 +124,7 @@ object WatchController : Phone, WatchConnection.Listener {
     /** The user asked, so whatever stopped it before gets another chance. */
     fun retryNow() {
         stopped = null
-        failedSetups = 0
-        retryMs = RETRY_MIN_MS
+        policy.reset()
         connect()
     }
 
@@ -163,8 +159,7 @@ object WatchController : Phone, WatchConnection.Listener {
     override fun onEvent(event: WatchEvent) {
         if (event is WatchEvent.Hello) {
             handler.removeCallbacks(setupTimeout)
-            failedSetups = 0
-            retryMs = RETRY_MIN_MS
+            policy.reset()
             if (event.version != Protocol.VERSION) {
                 Log.w(TAG, "The watch speaks protocol ${event.version}")
                 stopped = Link.WRONG_VERSION
@@ -180,23 +175,20 @@ object WatchController : Phone, WatchConnection.Listener {
 
     override fun onWatchBattery(percent: Int) = _state.update { it.copy(watchBattery = percent) }
 
-    override fun onClosed(connected: Boolean, pairingFailed: Boolean) {
+    override fun onClosed(end: WatchConnection.End) {
         val wasReady = session.ready
         connection = null
         session.onDisconnected()
         handler.removeCallbacks(idle)
         handler.removeCallbacks(setupTimeout)
-        if (connected && !wasReady) failedSetups++
-        if (stopped == null && (pairingFailed || failedSetups >= MAX_FAILED_SETUPS)) {
-            stopped = Link.PAIRING_FAILED
-        }
-        if (stopped != null) {
+        val delay = policy.onClosed(end, wasReady)
+        if (stopped == null && delay == null) stopped = Link.PAIRING_FAILED
+        if (stopped != null || delay == null) {
             connect() // only shows why
             return
         }
         setLink(Link.SEARCHING)
-        handler.postDelayed(retry, retryMs)
-        retryMs = (retryMs * 2).coerceAtMost(RETRY_MAX_MS)
+        handler.postDelayed(retry, delay)
     }
 
     private val receiver = object : BroadcastReceiver() {
@@ -207,9 +199,12 @@ object WatchController : Phone, WatchConnection.Listener {
                     connect()
                 }
                 BluetoothDevice.ACTION_BOND_STATE_CHANGED -> onBond(intent)
-                Intent.ACTION_BATTERY_CHANGED -> session.statusChanged()
+                Intent.ACTION_BATTERY_CHANGED, Intent.ACTION_LOCALE_CHANGED -> session.statusChanged()
                 Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> session.sendTime()
-                Intent.ACTION_TIME_TICK -> session.minuteTick()
+                Intent.ACTION_TIME_TICK -> {
+                    session.minuteTick()
+                    connect() // the retry timer stands still while the phone sleeps
+                }
             }
         }
     }
@@ -231,9 +226,11 @@ object WatchController : Phone, WatchConnection.Listener {
         if (l != null) {
             media.start()
             session.refresh()
+            l.currentCall()?.let(::onCall) // ringing since before the access was given
             connect()
         } else {
             media.stop()
+            ringingCall?.let(::onCallEnded)
         }
     }
 
@@ -283,9 +280,9 @@ object WatchController : Phone, WatchConnection.Listener {
 
     /* ---- Phone: what the watch asks for ---- */
 
-    override fun notifications() = listener?.current().orEmpty()
+    override fun notifications() = listener?.current()
+    override fun isQuiet() = listener?.isQuiet() ?: false
     override fun media() = media.current()
-    override fun call() = listener?.currentCall()
     override fun cannedReplies() = settings.replies
     override fun epochSeconds() = (System.currentTimeMillis() / 1000).toInt()
     override fun utcOffsetMinutes() =
@@ -294,7 +291,8 @@ object WatchController : Phone, WatchConnection.Listener {
     override fun status(): PhoneStatus {
         val battery = app.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
         val percent = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-        return PhoneStatus(percent.coerceIn(0, 100), battery.isCharging, ringer.ringing)
+        return PhoneStatus(percent.coerceIn(0, 100), battery.isCharging, ringer.ringing,
+            hebrew = Locale.getDefault().language in setOf("he", "iw"))
     }
 
     override fun dismiss(id: Int) {

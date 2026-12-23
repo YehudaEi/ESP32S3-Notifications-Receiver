@@ -33,6 +33,10 @@ static const struct bt_uuid_128 uuid_tx = BT_UUID_INIT_128(UUID_TX);
  * hold the only slot. Long enough to type a passkey.
  */
 #define SETUP_TIMEOUT K_SECONDS(60)
+/* With a phone already paired, a stranger has nothing to do here */
+#define STRANGER_TIMEOUT K_SECONDS(20)
+#define REJECTION_REPORT_MS 300000
+#define READY_RETRY K_MSEC(500)
 
 static atomic_t bt_state = ATOMIC_INIT(BT_STATE_OFF);
 static atomic_t passkey = ATOMIC_INIT(-1);
@@ -46,7 +50,13 @@ static void ready_handler(struct k_work *work);
 static K_WORK_DELAYABLE_DEFINE(adv_work, adv_work_handler);
 static K_WORK_DELAYABLE_DEFINE(setup_timeout_work, setup_timeout_handler);
 static K_WORK_DEFINE(forget_work, forget_handler);
-static K_WORK_DEFINE(ready_work, ready_handler);
+static K_WORK_DELAYABLE_DEFINE(ready_work, ready_handler);
+
+/* Sending waits for a free buffer, except on the system work queue, where it fails
+ * at once. After a long time out of range there is more to send than buffers.
+ */
+static K_THREAD_STACK_DEFINE(send_stack, 2048);
+static struct k_work_q send_queue;
 
 static void set_state(enum bt_state s)
 {
@@ -96,10 +106,13 @@ static void ready_handler(struct k_work *work)
 	if (conn == NULL) {
 		return;
 	}
-	k_work_cancel_delayable(&setup_timeout_work);
-	set_state(BT_STATE_READY);
-	link_set_ready(true);
 	bt_conn_unref(conn);
+	if (link_set_ready(true) == 0) {
+		k_work_cancel_delayable(&setup_timeout_work);
+		set_state(BT_STATE_READY);
+	} else {
+		k_work_reschedule_for_queue(&send_queue, &ready_work, READY_RETRY);
+	}
 
 	/* Disconnected in the meantime, and on_disconnected() ran first */
 	conn = get_conn();
@@ -118,7 +131,7 @@ static void ready_handler(struct k_work *work)
 static ssize_t on_ccc_write(struct bt_conn *conn, const struct bt_gatt_attr *attr, uint16_t value)
 {
 	if (value == BT_GATT_CCC_NOTIFY) {
-		k_work_submit(&ready_work);
+		k_work_reschedule_for_queue(&send_queue, &ready_work, K_NO_WAIT);
 	}
 	return sizeof(value);
 }
@@ -230,7 +243,11 @@ static void on_connected(struct bt_conn *conn, uint8_t err)
 	k_mutex_unlock(&conn_lock);
 
 	k_work_cancel_delayable(&adv_work);
-	k_work_reschedule(&setup_timeout_work, SETUP_TIMEOUT);
+	k_work_reschedule(&setup_timeout_work,
+			  bluetooth_is_paired() &&
+					  !bt_le_bond_exists(BT_ID_DEFAULT, bt_conn_get_dst(conn))
+				  ? STRANGER_TIMEOUT
+				  : SETUP_TIMEOUT);
 	set_state(BT_STATE_CONNECTED);
 
 	/* The known phone goes straight to encryption. A new one starts the pairing
@@ -251,6 +268,7 @@ static void on_disconnected(struct bt_conn *conn, uint8_t reason)
 	LOG_INF("Disconnected (0x%02x)", reason);
 
 	k_work_cancel_delayable(&setup_timeout_work);
+	k_work_cancel_delayable(&ready_work);
 	k_mutex_lock(&conn_lock, K_FOREVER);
 	if (current != NULL) {
 		bt_conn_unref(current);
@@ -288,12 +306,23 @@ BT_CONN_CB_DEFINE(conn_callbacks) = {
 
 /* ---- Pairing ----------------------------------------------------------- */
 
+/* Lights the screen, so a stranger who keeps trying must not repeat it */
+static void report_rejection(void)
+{
+	static int64_t last = -REJECTION_REPORT_MS;
+
+	if (k_uptime_get() - last >= REJECTION_REPORT_MS) {
+		last = k_uptime_get();
+		ui_post(UI_EVT_PAIR_REJECTED);
+	}
+}
+
 static enum bt_security_err on_pairing_accept(struct bt_conn *conn,
 					      const struct bt_conn_pairing_feat *const feat)
 {
 	if (bluetooth_is_paired()) {
 		LOG_WRN("Pairing rejected: already paired");
-		ui_post(UI_EVT_PAIR_REJECTED);
+		report_rejection();
 		return BT_SECURITY_ERR_PAIR_NOT_ALLOWED;
 	}
 	return BT_SECURITY_ERR_SUCCESS;
@@ -352,7 +381,7 @@ static void forget_handler(struct k_work *work)
 	if (err) {
 		LOG_ERR("Unpair failed (%d)", err);
 	}
-	ui_post(UI_EVT_LINK);
+	link_forget();
 }
 
 void bluetooth_forget_phone(void)
@@ -378,6 +407,9 @@ int bluetooth_init(void)
 		LOG_ERR("Bluetooth init failed (%d)", err);
 		return err;
 	}
+
+	k_work_queue_start(&send_queue, send_stack, K_THREAD_STACK_SIZEOF(send_stack),
+			   K_PRIO_PREEMPT(8), NULL);
 
 	err = bt_conn_auth_cb_register(&auth_callbacks);
 	if (err == 0) {

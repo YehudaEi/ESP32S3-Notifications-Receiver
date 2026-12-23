@@ -16,14 +16,14 @@ class ProtocolTest {
         val message = WatchSession.encode(
             WatchNotification(
                 id = 0x11223344, timeSeconds = 1000, category = Category.MESSAGE, app = "WA",
-                title = "אמא", text = "Hi", priority = true,
+                title = "אמא", text = "Hi", priority = true, revision = 5,
                 actions = listOf(NotificationAction("Re", isReply = true)),
             )
         )
         assertArrayEquals(
             hex(
-                "c0 01 01 04 00 44 33 22 11 02 04 00 e8 03 00 00 03 01 00 01 04 01 00 01 " +
-                    "05 02 00 57 41 06 06 00 d7 90 d7 9e d7 90 07 02 00 48 69 08 03 00 01 52 65"
+                "c0 01 01 04 00 44 33 22 11 02 04 00 e8 03 00 00 13 04 00 05 00 00 00 " +
+                    "03 01 00 01 04 01 00 01 05 02 00 57 41 06 06 00 d7 90 d7 9e d7 90 07 02 00 48 69 08 03 00 01 52 65"
             ),
             Protocol.frames(message, 244).single()
         )
@@ -59,8 +59,10 @@ class ProtocolTest {
     fun events() {
         assertEquals(WatchEvent.Hello(2, 55), Protocol.parseEvent(hex("c0 81 12 01 00 02 0a 01 00 37")))
         assertEquals(WatchEvent.Hello(2, null), Protocol.parseEvent(hex("c0 81 12 01 00 02")))
-        assertEquals(WatchEvent.Dismiss(0xdeadbeef.toInt()),
+        assertEquals(WatchEvent.Dismiss(0xdeadbeef.toInt(), null),
             Protocol.parseEvent(hex("c0 82 01 04 00 ef be ad de")))
+        assertEquals(WatchEvent.Dismiss(5, 0x11223344),
+            Protocol.parseEvent(hex("c0 82 01 04 00 05 00 00 00 13 04 00 44 33 22 11")))
         assertEquals(WatchEvent.DismissAll, Protocol.parseEvent(hex("c0 83")))
         assertEquals(WatchEvent.FindPhone(true), Protocol.parseEvent(hex("c0 84 0e 01 00 01")))
         assertEquals(WatchEvent.Media(MediaKey.NEXT), Protocol.parseEvent(hex("c0 86 11 01 00 01")))

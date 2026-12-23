@@ -1,5 +1,7 @@
 package net.yehudae.esp32s3notificationsreceiver
 
+import java.util.Objects
+
 data class NotificationAction(val title: String, val isReply: Boolean)
 
 data class WatchNotification(
@@ -12,21 +14,26 @@ data class WatchNotification(
     val actions: List<NotificationAction> = emptyList(),
     val priority: Boolean = false,
     val silent: Boolean = false,
-) {
-    /** What the user reads. The same content twice is the same notification. */
-    val content get() = Triple(app, title, text)
-}
+    /** The app asked that only the first one alerts, and not its updates. */
+    val alertOnce: Boolean = false,
+    /** Changes with the content on the phone, also when that is hidden or cut here. */
+    val revision: Int = Objects.hash(app, title, text),
+)
 
 data class CallInfo(val id: Int, val name: String, val app: String)
 data class MediaInfo(val title: String, val artist: String, val playing: Boolean)
-data class PhoneStatus(val battery: Int, val charging: Boolean, val ringing: Boolean)
+data class PhoneStatus(
+    val battery: Int, val charging: Boolean, val ringing: Boolean, val hebrew: Boolean,
+)
 
 /** What the watch can ask of the phone. Implemented by [WatchController]. */
 interface Phone {
-    fun notifications(): List<WatchNotification>
+    /** Null while they cannot be read, which is not the same as having none. */
+    fun notifications(): List<WatchNotification>?
+    /** The user does not want alerts at this moment. */
+    fun isQuiet(): Boolean
     fun status(): PhoneStatus
     fun media(): MediaInfo?
-    fun call(): CallInfo?
     fun cannedReplies(): List<String>
     fun epochSeconds(): Int
     fun utcOffsetMinutes(): Int
@@ -48,30 +55,48 @@ class WatchSession(private val phone: Phone, private val send: (ByteArray) -> Un
     var ready = false
         private set
 
-    /** What the watch was last told, by id. Survives a disconnection on purpose. */
-    private val shown = HashMap<Int, Triple<String, String, String>>()
+    /** The revision that the watch was last told, by id. Survives a disconnection on purpose. */
+    private val shown = HashMap<Int, Int>()
 
     /** Deleted on the watch, while the phone may still list it. */
-    private val dismissed = HashMap<Int, Triple<String, String, String>>()
+    private val dismissed = HashMap<Int, Int>()
+
+    /** Deserved an alert, but the watch was out of range. */
+    private val missed = HashMap<Int, Int>()
+
+    /** Arrived before the notifications could be read. */
+    private val waiting = mutableListOf<WatchEvent.Dismiss>()
 
     private var sentReplies = emptyList<String>()
     private var sentOffset = 0
     private var sentTime = 0
     private var sentStatus: PhoneStatus? = null
     private var sentMedia: MediaInfo? = null
+    private var call: CallInfo? = null
+    private var sentCall: CallInfo? = null
+    private var handledCall: Int? = null
 
     fun onEvent(event: WatchEvent) {
         when (event) {
             is WatchEvent.Hello -> onHello(event)
-            is WatchEvent.Dismiss -> dismiss(event.id)
-            is WatchEvent.DismissAll -> shown.keys.toList().forEach(::dismiss)
-            is WatchEvent.FindPhone -> phone.findPhone(event.on)
+            is WatchEvent.Dismiss -> dismiss(event)
+            is WatchEvent.DismissAll -> 
+                shown.toMap().forEach { (id, seen) -> dismiss(WatchEvent.Dismiss(id, seen)) }
+            is WatchEvent.FindPhone -> {
+                /* Always answered: when it cannot ring, the watch has to know */
+                sentStatus = null
+                phone.findPhone(event.on)
+                statusChanged()
+            }
             is WatchEvent.SyncRequest -> if (ready) sync()
             is WatchEvent.Media -> phone.mediaKey(event.key)
             is WatchEvent.Action -> phone.runAction(event.id, event.index)
             is WatchEvent.Reply ->
                 sentReplies.getOrNull(event.reply)?.let { phone.reply(event.id, event.index, it) }
-            is WatchEvent.Call -> phone.callAction(event.id, event.action)
+            is WatchEvent.Call -> {
+                handledCall = event.id
+                phone.callAction(event.id, event.action)
+            }
         }
     }
 
@@ -89,42 +114,62 @@ class WatchSession(private val phone: Phone, private val send: (ByteArray) -> Un
         repliesChanged()
         sync()
         mediaChanged()
-        phone.call()?.let { callChanged(it) }
+        sentCall = null
+        sendCall()
     }
 
     private fun sync() {
-        val list = phone.notifications()
+        /* An empty sync would delete everything on the watch */
+        val list = phone.notifications() ?: return
+        waiting.toList().also { waiting.clear() }.forEach(::dismiss)
+        val quiet = phone.isQuiet()
         val present = list.map { it.id }.toSet()
         dismissed.keys.retainAll(present)
         shown.clear()
         send(MessageBuilder(Protocol.Cmd.SYNC_BEGIN).build())
-        list.filter { dismissed[it.id] != it.content }
+        list.filter { dismissed[it.id] != it.revision }
             .sortedByDescending { it.timeSeconds }
             .take(Protocol.MAX_NOTIFICATIONS)
-            .forEach { sendNotification(it.copy(silent = true)) }
+            .forEach {
+                sendNotification(it.copy(silent = quiet || missed[it.id] != it.revision))
+            }
+        missed.clear()
         send(MessageBuilder(Protocol.Cmd.SYNC_END).build())
     }
 
-    private fun dismiss(id: Int) {
-        val current = phone.notifications().find { it.id == id }
-        val seen = shown.remove(id)
+    private fun dismiss(event: WatchEvent.Dismiss) {
+        val id = event.id
+        val list = phone.notifications()
+        if (list == null) {
+            waiting += event
+            return
+        }
+        val current = list.find { it.id == id }
+        val seen = event.revision ?: shown[id]
+        shown.remove(id)
         if (current == null) return
         /* It changed while the watch was away: the user deleted the old text and
          * has not read the new one, so it stays and comes back with the sync.
          */
-        if (seen != null && seen != current.content) return
-        dismissed[id] = current.content
+        if (seen != null && seen != current.revision) return
+        dismissed[id] = current.revision
         phone.dismiss(id)
     }
 
     fun notificationPosted(n: WatchNotification) {
-        if (dismissed[n.id] == n.content) return
+        if (dismissed[n.id] == n.revision) return
         dismissed.remove(n.id)
-        if (ready) sendNotification(n)
+        val silent = n.silent || (n.alertOnce && n.id in shown)
+        when {
+            ready -> sendNotification(n.copy(silent = silent))
+            silent -> missed.computeIfPresent(n.id) { _, _ -> n.revision }
+            else -> missed[n.id] = n.revision
+        }
     }
 
     fun notificationRemoved(id: Int) {
         dismissed.remove(id)
+        missed.remove(id)
         if (shown.remove(id) != null && ready) {
             send(MessageBuilder(Protocol.Cmd.REMOVE).int(Protocol.Tag.ID, id, 4).build())
         }
@@ -136,7 +181,7 @@ class WatchSession(private val phone: Phone, private val send: (ByteArray) -> Un
     }
 
     private fun sendNotification(n: WatchNotification) {
-        shown[n.id] = n.content
+        shown[n.id] = n.revision
         send(encode(n))
     }
 
@@ -150,6 +195,10 @@ class WatchSession(private val phone: Phone, private val send: (ByteArray) -> Un
                 .u8(Protocol.Tag.BATTERY, status.battery)
                 .flag(Protocol.Tag.CHARGING, status.charging)
                 .flag(Protocol.Tag.ON, status.ringing)
+                .u8(
+                    Protocol.Tag.LANGUAGE,
+                    if (status.hebrew) Protocol.LANGUAGE_HEBREW else Protocol.LANGUAGE_ENGLISH
+                )
                 .build()
         )
     }
@@ -168,8 +217,18 @@ class WatchSession(private val phone: Phone, private val send: (ByteArray) -> Un
         send(msg.build())
     }
 
-    fun callChanged(call: CallInfo?) {
-        if (!ready) return
+    /** Phone apps post the same ringing call again and again. */
+    fun callChanged(now: CallInfo?) {
+        call = now
+        if (now?.id != handledCall) handledCall = null
+        if (ready) sendCall()
+    }
+
+    private fun sendCall() {
+        /* Silenced or declined on the watch: it must not pop up there again */
+        if (call == sentCall || (call != null && call?.id == handledCall)) return
+        sentCall = call
+        val call = call
         val msg = MessageBuilder(Protocol.Cmd.CALL).flag(Protocol.Tag.ON, call != null)
         if (call != null) {
             msg.int(Protocol.Tag.ID, call.id, 4)
@@ -224,6 +283,7 @@ class WatchSession(private val phone: Phone, private val send: (ByteArray) -> Un
             val msg = MessageBuilder(Protocol.Cmd.NOTIFY)
                 .int(Protocol.Tag.ID, n.id, 4)
                 .int(Protocol.Tag.TIME, n.timeSeconds, 4)
+                .int(Protocol.Tag.REVISION, n.revision, 4)
                 .u8(Protocol.Tag.CATEGORY, n.category.ordinal)
                 .u8(Protocol.Tag.FLAGS, flags)
                 .text(Protocol.Tag.APP, n.app, Protocol.MAX_APP)

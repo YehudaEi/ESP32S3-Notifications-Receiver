@@ -53,9 +53,9 @@ lv_obj_t *ui_media_create(void)
 
 void ui_media_refresh(void)
 {
-	ui_set_phone_text(title, phone.media_active ? phone.media_title : "Nothing playing");
+	ui_set_phone_text(title, phone.media_active ? phone.media_title : T("Nothing playing", "לא מתנגן כלום"));
 	ui_set_phone_text(artist, phone.media_active ? phone.media_artist
 			    : phone.ready      ? ""
-					       : "Phone not connected");
+					       : T("Phone not connected", "הטלפון לא מחובר"));
 	ui_set_text(play_symbol, phone.media_playing ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY);
 }

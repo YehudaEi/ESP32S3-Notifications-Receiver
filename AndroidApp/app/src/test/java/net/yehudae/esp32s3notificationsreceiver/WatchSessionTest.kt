@@ -12,10 +12,13 @@ class WatchSessionTest {
         var now = 1_000_000
         var offset = 120
 
-        override fun notifications() = list.toList()
-        override fun status() = PhoneStatus(80, false, false)
+        var readable = true
+        var quiet = false
+
+        override fun notifications() = list.toList().takeIf { readable }
+        override fun isQuiet() = quiet
+        override fun status() = PhoneStatus(80, false, false, false)
         override fun media(): MediaInfo? = null
-        override fun call(): CallInfo? = null
         override fun cannedReplies() = listOf("yes", "", "no")
         override fun epochSeconds() = now
         override fun utcOffsetMinutes() = offset
@@ -98,7 +101,7 @@ class WatchSessionTest {
         phone.list += n(1)
         session.notificationPosted(n(1))
         session.onDisconnected()
-        session.onEvent(WatchEvent.Dismiss(1)) // the watch sends these ahead of HELLO
+        session.onEvent(WatchEvent.Dismiss(1, null)) // the watch sends these ahead of HELLO
         assertEquals(listOf("dismiss 1"), phone.calls)
         sent.clear()
         session.onEvent(hello)
@@ -119,7 +122,7 @@ class WatchSessionTest {
         session.onDisconnected()
         phone.list[0] = n(1, "never seen")
         session.notificationPosted(phone.list[0])
-        session.onEvent(WatchEvent.Dismiss(1))
+        session.onEvent(WatchEvent.Dismiss(1, null))
         assertTrue(phone.calls.isEmpty())
         session.onEvent(hello)
         assertEquals(listOf(1, 1), ids(Protocol.Cmd.NOTIFY))
@@ -164,5 +167,109 @@ class WatchSessionTest {
         assertTrue(sent.isEmpty())
         reconnect()
         assertTrue(Protocol.Cmd.PHONE_STATUS in commands())
+    }
+
+    private fun alerts() = sent.filter { it[0].toInt() == Protocol.Cmd.NOTIFY }.filter { m ->
+        /* ID, TIME and REVISION take 7 bytes each and CATEGORY 4, then the value of FLAGS */
+        m[1 + 7 * 3 + 4 + 3].toInt() and Protocol.FLAG_SILENT == 0
+    }.map { it[4].toInt() }
+
+    @Test
+    fun whatWasMissedOutOfRangeAlertsOnReturn() {
+        connect()
+        phone.list += n(1)
+        session.notificationPosted(n(1))
+        session.onDisconnected()
+        phone.list += listOf(n(2), n(3), n(4))
+        session.notificationPosted(n(2))
+        session.notificationPosted(n(3).copy(silent = true))
+        session.notificationPosted(n(4))
+        phone.list.removeLast()
+        session.notificationRemoved(4) // read on the phone meanwhile
+        sent.clear()
+        session.onEvent(hello)
+        assertEquals(listOf(3, 2, 1), ids(Protocol.Cmd.NOTIFY))
+        assertEquals(listOf(2), alerts())
+        sent.clear()
+        session.onEvent(WatchEvent.SyncRequest)
+        assertTrue("only once", alerts().isEmpty())
+    }
+
+    @Test
+    fun returningInQuietTimeIsQuiet() {
+        connect()
+        session.onDisconnected()
+        phone.list += n(1)
+        session.notificationPosted(n(1))
+        phone.quiet = true
+        session.onEvent(hello)
+        assertEquals(listOf(1), ids(Protocol.Cmd.NOTIFY))
+        assertTrue(alerts().isEmpty())
+    }
+
+    @Test
+    fun updateOfAnAlertOnceNotificationIsSilent() {
+        connect()
+        session.notificationPosted(n(1, "10%").copy(alertOnce = true))
+        assertEquals(listOf(1), alerts())
+        session.notificationPosted(n(1, "20%").copy(alertOnce = true))
+        assertEquals(listOf(1, 1), ids(Protocol.Cmd.NOTIFY))
+        assertEquals(listOf(1), alerts())
+    }
+
+    @Test
+    fun unreadableNotificationsAreNotAnEmptyList() {
+        phone.list += listOf(n(1), n(2))
+        phone.readable = false // the phone has just started
+        session.onEvent(WatchEvent.Dismiss(1, n(1).revision))
+        session.onEvent(hello)
+        assertFalse("would clear the watch", Protocol.Cmd.SYNC_BEGIN in commands())
+        phone.readable = true
+        session.refresh()
+        assertEquals(listOf("dismiss 1"), phone.calls)
+        assertEquals(listOf(2), ids(Protocol.Cmd.NOTIFY))
+    }
+
+    @Test
+    fun dismissAfterARestartOfTheAppKeepsUnseenText() {
+        phone.list += n(1, "never seen")
+        session.onEvent(WatchEvent.Dismiss(1, n(1, "old").revision))
+        assertTrue(phone.calls.isEmpty())
+        session.onEvent(WatchEvent.Dismiss(1, n(1, "never seen").revision))
+        assertEquals(listOf("dismiss 1"), phone.calls)
+    }
+
+    @Test
+    fun aRingingCallIsShownOnce() {
+        val call = CallInfo(7, "Dana", "Phone")
+        fun calls() = commands().count { it == Protocol.Cmd.CALL }
+        connect()
+        session.callChanged(call)
+        session.callChanged(call)
+        assertEquals(1, calls())
+        session.onEvent(WatchEvent.Call(7, CallAction.SILENCE))
+        session.callChanged(call.copy(name = "Dana Levi"))
+        assertEquals("silenced, so it does not come back", 1, calls())
+        reconnect()
+        assertEquals(1, calls())
+        session.callChanged(null)
+        session.callChanged(call)
+        assertEquals("the next call is a new one", 2, calls())
+    }
+
+    @Test
+    fun aCallThatRingsWhileConnectingIsShown() {
+        session.callChanged(CallInfo(7, "Dana", "Phone"))
+        session.onEvent(hello)
+        assertTrue(Protocol.Cmd.CALL in commands())
+        session.callChanged(null)
+        assertEquals(2, commands().count { it == Protocol.Cmd.CALL })
+    }
+
+    @Test
+    fun findPhoneIsAlwaysAnswered() {
+        connect()
+        session.onEvent(WatchEvent.FindPhone(true)) // and it cannot ring: status stays the same
+        assertEquals(listOf(Protocol.Cmd.PHONE_STATUS), commands())
     }
 }

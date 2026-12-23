@@ -10,6 +10,7 @@ struct app_settings {
 	uint16_t screen_timeout;  /* seconds, 0 keeps the screen on */
 	bool dnd;                 /* only priority notifications light the screen */
 	bool wake_on_motion;
+	bool hebrew;              /* follows the phone */
 };
 
 int app_settings_init(void);

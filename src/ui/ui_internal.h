@@ -8,8 +8,12 @@
 
 #include "link/link.h"
 #include "notifications/notifications.h"
+#include "settings/app_settings.h"
 
 #define UI_SIZE 240
+
+/* The watch's own text, in the language of the phone */
+#define T(english, hebrew_text) (app_settings.hebrew ? (hebrew_text) : (english))
 
 #define C_BG      lv_color_hex(0x000000)
 #define C_CARD    lv_color_hex(0x1f2329)
@@ -36,7 +40,7 @@ extern struct phone_state phone;
 
 void ui_go(enum ui_page page);
 enum ui_page ui_current_page(void);
-bool ui_user_present(void); /* touched, moved or pressed since the screen went on */
+bool ui_user_present(void); /* touched the watch in the last moments */
 
 /* Building blocks */
 lv_obj_t *ui_page_create(void);
@@ -55,6 +59,8 @@ void ui_face_refresh(void);
 lv_obj_t *ui_notifs_create(void);
 void ui_notifs_refresh(void);
 void ui_notifs_show_latest(void);
+void ui_notifs_show_priority(void); /* the newest unread important one */
+void ui_notifs_hint_new(void);      /* without replacing what is being read */
 void ui_notifs_leave(void);
 lv_obj_t *ui_quick_create(void);
 void ui_quick_refresh(void);

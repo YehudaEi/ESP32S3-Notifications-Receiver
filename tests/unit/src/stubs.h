@@ -11,6 +11,7 @@ extern uint8_t sent[32][20];
 extern size_t sent_len[32];
 extern int sent_count;
 extern int transport_error;
+extern int sent_room; /* how many more events can be sent before the buffers run out */
 extern uint32_t posted;
 
 void stubs_reset(void);

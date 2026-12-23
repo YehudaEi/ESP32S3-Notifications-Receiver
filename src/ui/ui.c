@@ -18,6 +18,7 @@ LOG_MODULE_REGISTER(ui, LOG_LEVEL_INF);
 #define MAX_SLEEP_OFF_MS   1000 /* a touch posts UI_EVT_WAKE, so nothing is missed */
 #define SLIDE_MS           180
 #define ALERT_SECONDS      10
+#define PRESENT_MS         30000 /* after the last touch */
 
 struct phone_state phone;
 
@@ -25,7 +26,7 @@ static K_EVENT_DEFINE(events);
 static lv_obj_t *pages[PAGE_COUNT];
 static enum ui_page current_page = PAGE_FACE;
 static bool screen_on;
-static bool user_present;
+static int64_t last_touch = -PRESENT_MS;
 static int64_t keep_on_until; /* an alert keeps the screen on without a touch */
 
 void ui_post(uint32_t bits)
@@ -52,6 +53,8 @@ lv_obj_t *ui_label(lv_obj_t *parent, const lv_font_t *font, lv_color_t color)
 	lv_obj_set_style_text_font(label, font, 0);
 	lv_obj_set_style_text_color(label, color, 0);
 	lv_label_set_text(label, "");
+	/* Hebrew runs right to left, decided per text */
+	lv_obj_set_style_base_dir(label, LV_BASE_DIR_AUTO, 0);
 	return label;
 }
 
@@ -59,8 +62,6 @@ lv_obj_t *ui_text_label(lv_obj_t *parent, const lv_font_t *font, lv_color_t colo
 {
 	lv_obj_t *label = ui_label(parent, font, color);
 
-	/* Text from the phone: Hebrew runs right to left, decided per text */
-	lv_obj_set_style_base_dir(label, LV_BASE_DIR_AUTO, 0);
 	lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
 	lv_obj_set_width(label, width);
 	return label;
@@ -126,7 +127,7 @@ enum ui_page ui_current_page(void)
 
 bool ui_user_present(void)
 {
-	return user_present;
+	return k_uptime_get() - last_touch < PRESENT_MS;
 }
 
 void ui_go(enum ui_page page)
@@ -173,7 +174,7 @@ static void screen_wake(void)
 static void screen_sleep(void)
 {
 	screen_on = false;
-	user_present = false;
+	last_touch = -PRESENT_MS;
 	display_set_power(false);
 	ui_go(PAGE_FACE);
 }
@@ -204,26 +205,50 @@ INPUT_CALLBACK_DEFINE(NULL, on_input, NULL);
 
 /* ---- Events ------------------------------------------------------------ */
 
-static bool alert_allowed(void)
+static void on_alert(bool priority)
 {
-	struct notification n;
-
-	if (!app_settings.dnd) {
-		return true;
+	if (app_settings.dnd && !priority) {
+		return;
 	}
-	/* Do not disturb: only an unread priority notification gets through */
-	return notif_store_get(0, &n) && n.priority && !n.read;
+	/* Someone in the middle of reading keeps the page: only a hint */
+	if (screen_on && current_page == PAGE_NOTIFS && ui_user_present()) {
+		ui_notifs_hint_new();
+	} else {
+		ui_menu_close();
+		if (app_settings.dnd) {
+			ui_notifs_show_priority();
+		} else {
+			ui_notifs_show_latest();
+		}
+		ui_go(PAGE_NOTIFS);
+	}
+	screen_wake();
+	keep_on_until = k_uptime_get() + ALERT_SECONDS * MSEC_PER_SEC;
+}
+
+static void follow_phone_language(void)
+{
+	if (phone.language != LANGUAGE_UNKNOWN &&
+	    app_settings.hebrew != (phone.language == LANGUAGE_HEBREW)) {
+		app_settings.hebrew = !app_settings.hebrew;
+		app_settings_save();
+		ui_overlay_refresh();
+		ui_notifs_refresh();
+	}
 }
 
 static void handle_events(uint32_t bits)
 {
 	if (bits & (UI_EVT_LINK | UI_EVT_PHONE | UI_EVT_CALL | UI_EVT_FIND_WATCH)) {
 		link_get_state(&phone);
+		follow_phone_language();
 	}
 
-	if ((bits & (UI_EVT_BUTTON | UI_EVT_WAKE)) && !user_present) {
-		user_present = true;
-		bits |= UI_EVT_NOTIFS; /* what is on the screen now counts as read */
+	if (bits & (UI_EVT_BUTTON | UI_EVT_WAKE)) {
+		if (!ui_user_present()) {
+			bits |= UI_EVT_NOTIFS; /* what is on the screen now counts as read */
+		}
+		last_touch = k_uptime_get();
 	}
 	if (bits & UI_EVT_BUTTON) {
 		if (screen_on) {
@@ -232,25 +257,17 @@ static void handle_events(uint32_t bits)
 		}
 		screen_wake();
 	}
-	if (bits & UI_EVT_WAKE) {
+	if (bits & (UI_EVT_WAKE | UI_EVT_MOTION)) {
 		screen_wake();
 	}
 
-	if ((bits & UI_EVT_ALERT) && alert_allowed()) {
-		/* Someone in the middle of reading keeps the page: only a hint */
-		if (screen_on && current_page == PAGE_NOTIFS) {
-			ui_toast("New notification", 2500, ui_notifs_show_latest);
-		} else {
-			ui_notifs_show_latest();
-			ui_go(PAGE_NOTIFS);
-		}
-		screen_wake();
-		keep_on_until = k_uptime_get() + ALERT_SECONDS * MSEC_PER_SEC;
+	if (bits & UI_EVT_ALERT) {
+		on_alert(bits & UI_EVT_ALERT_PRIORITY);
 	}
 
 	if (bits & UI_EVT_PAIR_REJECTED) {
 		screen_wake();
-		ui_toast("Already paired.\nForget phone first", 6000, NULL);
+		ui_toast(T("Already paired.\nForget phone first", "כבר מוצמד טלפון.\nקודם שכח אותו"), 6000, NULL);
 	}
 
 	if (bits & (UI_EVT_PAIRING | UI_EVT_CALL | UI_EVT_FIND_WATCH)) {

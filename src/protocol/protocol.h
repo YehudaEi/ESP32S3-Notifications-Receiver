@@ -65,6 +65,8 @@ enum proto_tag {
 	TAG_INDEX = 16,
 	TAG_KEY = 17,
 	TAG_VERSION = 18,
+	TAG_REVISION = 19,
+	TAG_LANGUAGE = 20,
 };
 
 /* TAG_FLAGS of CMD_NOTIFY */
@@ -74,6 +76,7 @@ enum proto_tag {
 /* First byte of a TAG_ACTION value */
 #define ACTION_FLAG_REPLY BIT(0)
 
+enum language { LANGUAGE_UNKNOWN, LANGUAGE_ENGLISH, LANGUAGE_HEBREW };
 enum media_key { MEDIA_PLAY_PAUSE, MEDIA_NEXT, MEDIA_PREVIOUS, MEDIA_VOLUME_UP, MEDIA_VOLUME_DOWN };
 enum call_action { CALL_ANSWER, CALL_DECLINE, CALL_SILENCE };
 

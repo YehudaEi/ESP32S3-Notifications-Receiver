@@ -31,6 +31,7 @@ struct phone_state {
 
 	bool find_watch;
 	bool finding_phone;
+	uint8_t language; /* enum language */
 
 	uint8_t reply_count;
 	char replies[LINK_MAX_REPLIES][32];
@@ -38,17 +39,23 @@ struct phone_state {
 
 /* Transport side */
 int link_receive(const uint8_t *frame, size_t len);
-void link_set_ready(bool ready);
+/* Reports what happened while out of range, then says hello. An error means that
+ * the phone did not get all of it: call again to continue from where it stopped.
+ */
+int link_set_ready(bool ready);
+void link_forget(void); /* the phone was unpaired: nothing of it may stay */
 
 /* UI side */
 void link_get_state(struct phone_state *out);
-void link_dismiss(uint32_t id);
+/* `revision` is what the user saw, so that the phone does not delete newer content */
+void link_dismiss(uint32_t id, uint32_t revision);
 void link_dismiss_all(void);
 void link_request_sync(void);
 void link_find_phone(bool on);
 void link_media_key(enum media_key key);
-void link_action(uint32_t id, uint8_t action);
-void link_reply(uint32_t id, uint8_t action, uint8_t reply);
+/* An error means that the phone did not get it */
+int link_action(uint32_t id, uint8_t action);
+int link_reply(uint32_t id, uint8_t action, uint8_t reply);
 void link_call_action(enum call_action action);
 void link_stop_find_watch(void);
 

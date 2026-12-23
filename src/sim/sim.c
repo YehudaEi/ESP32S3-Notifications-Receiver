@@ -5,6 +5,7 @@
  */
 #include "sim/sim.h"
 
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 #include <zephyr/kernel.h>
@@ -25,6 +26,7 @@ LOG_MODULE_REGISTER(sim, LOG_LEVEL_INF);
 static uint8_t msg[PROTO_MAX_MESSAGE];
 static size_t msg_len;
 static uint32_t next_id = 1000;
+static bool link_up = true;
 
 static void begin(enum proto_cmd cmd)
 {
@@ -157,6 +159,42 @@ static int cmd_notify(const struct shell *sh, size_t argc, char **argv)
 	return 0;
 }
 
+static int cmd_update(const struct shell *sh, size_t argc, char **argv)
+{
+	uint32_t id = strtoul(argv[1], NULL, 0);
+
+	notify(id, DEMO_EPOCH + ++next_id, NOTIF_CAT_MESSAGE, 0, "Chat", "Update", argv[2], true);
+	return 0;
+}
+
+static int cmd_remove(const struct shell *sh, size_t argc, char **argv)
+{
+	begin(CMD_REMOVE);
+	add_u32(TAG_ID, strtoul(argv[1], NULL, 0));
+	finish();
+	return 0;
+}
+
+static int cmd_language(const struct shell *sh, size_t argc, char **argv)
+{
+	begin(CMD_PHONE_STATUS);
+	add_u8(TAG_LANGUAGE, strcmp(argv[1], "he") == 0 ? LANGUAGE_HEBREW : LANGUAGE_ENGLISH);
+	finish();
+	return 0;
+}
+
+static int cmd_motion(const struct shell *sh, size_t argc, char **argv)
+{
+	ui_post(UI_EVT_MOTION);
+	return 0;
+}
+
+static int cmd_link(const struct shell *sh, size_t argc, char **argv)
+{
+	link_up = strcmp(argv[1], "on") == 0;
+	return 0;
+}
+
 static int cmd_call(const struct shell *sh, size_t argc, char **argv)
 {
 	begin(CMD_CALL);
@@ -192,6 +230,11 @@ static int cmd_list(const struct shell *sh, size_t argc, char **argv)
 SHELL_STATIC_SUBCMD_SET_CREATE(phone_cmds,
 	SHELL_CMD_ARG(demo, NULL, "Time, status, media and three notifications", cmd_demo, 1, 0),
 	SHELL_CMD_ARG(notify, NULL, "<app> <title> <text> [flags]", cmd_notify, 4, 1),
+	SHELL_CMD_ARG(update, NULL, "<id> <text> - new content for one", cmd_update, 3, 0),
+	SHELL_CMD_ARG(remove, NULL, "<id> - read on the phone", cmd_remove, 2, 0),
+	SHELL_CMD_ARG(language, NULL, "<he|en>", cmd_language, 2, 0),
+	SHELL_CMD_ARG(motion, NULL, "The watch moved", cmd_motion, 1, 0),
+	SHELL_CMD_ARG(link, NULL, "<on|off> - off: events fail to send", cmd_link, 2, 0),
 	SHELL_CMD_ARG(call, NULL, "[name] - without a name the call ends", cmd_call, 1, 1),
 	SHELL_CMD_ARG(find, NULL, "<on|off>", cmd_find, 2, 0),
 	SHELL_CMD_ARG(list, NULL, "What the watch holds", cmd_list, 1, 0),
@@ -212,6 +255,9 @@ SHELL_CMD_REGISTER(pair, NULL, "[code] - show or hide the pairing screen", cmd_p
 
 int transport_send(const uint8_t *data, size_t len)
 {
+	if (!link_up) {
+		return -ENOTCONN;
+	}
 	LOG_HEXDUMP_INF(&data[1], len - 1, "event to phone");
 	return 0;
 }

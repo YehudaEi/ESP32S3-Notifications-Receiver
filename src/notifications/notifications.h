@@ -30,6 +30,7 @@ struct notif_action {
 struct notification {
 	uint32_t id;
 	uint32_t time; /* UTC epoch, seconds */
+	uint32_t revision; /* changes with the content, also when that is hidden or cut */
 	uint8_t category;
 	uint8_t action_count;
 	bool priority;
@@ -64,5 +65,10 @@ int notif_store_index_of(uint32_t id);
 
 void notif_store_mark_read(uint32_t id);
 bool notif_store_set_hidden(uint32_t id, bool hidden);
+
+/* Removes it only if it is still hidden: new content made it visible again.
+ * Returns whether it did, and the revision that was removed.
+ */
+bool notif_store_remove_hidden(uint32_t id, uint32_t *revision);
 
 #endif /* NOTIFICATIONS_H_ */
