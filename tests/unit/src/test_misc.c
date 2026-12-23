@@ -1,0 +1,58 @@
+#include <string.h>
+#include <zephyr/ztest.h>
+
+#include "battery/battery.h"
+#include "text/bidi.h"
+
+#define L "\xe2\x80\x8e"
+
+ZTEST_SUITE(misc, NULL, NULL, NULL, NULL, NULL);
+
+static void check(const char *in, const char *expected)
+{
+	char out[128];
+
+	bidi_protect_numbers(out, sizeof(out), in);
+	zassert_str_equal(out, expected, "got \"%s\"", out);
+}
+
+ZTEST(misc, test_numbers_in_hebrew_are_kept_whole)
+{
+	check("טל 054-1234567, תודה", "טל " L "054-1234567" L ", תודה");
+	check("ב-10:30 בערב", "ב-" L "10:30" L " בערב");
+	check("חג +972 שמח", "חג " L "+972" L " שמח");
+	check("עד 23/12.", "עד " L "23/12" L ".");
+}
+
+ZTEST(misc, test_text_that_needs_no_help_is_untouched)
+{
+	check("call 054-1234567", "call 054-1234567");
+	check("עולה 12.50 שקל", "עולה 12.50 שקל");
+	check("סעיף 5- סוף", "סעיף 5- סוף");
+	check("", "");
+}
+
+ZTEST(misc, test_bidi_output_never_overflows)
+{
+	const char *in = "אב 054-1234567 גד";
+
+	for (size_t size = 1; size < 40; size++) {
+		char out[48];
+
+		memset(out, 'Z', sizeof(out));
+		bidi_protect_numbers(out, size, in);
+		zassert_true(strlen(out) < size);
+		zassert_equal(out[size], 'Z');
+	}
+}
+
+ZTEST(misc, test_battery_curve)
+{
+	zassert_equal(battery_mv_to_percent(4300), 100);
+	zassert_equal(battery_mv_to_percent(3300), 0);
+	zassert_equal(battery_mv_to_percent(0), 0);
+	zassert_equal(battery_mv_to_percent(3790), 50);
+	for (int mv = 3200; mv < 4300; mv++) {
+		zassert_true(battery_mv_to_percent(mv) <= battery_mv_to_percent(mv + 1));
+	}
+}
