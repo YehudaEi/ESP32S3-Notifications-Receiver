@@ -1,204 +1,132 @@
 package net.yehudae.esp32s3notificationsreceiver
 
+import android.app.KeyguardManager
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.RemoteInput
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.os.Bundle
+import android.os.PowerManager
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
-import java.text.SimpleDateFormat
-import java.util.*
 
+/** The only access to the phone's notifications. Android runs its callbacks on the main thread. */
 class NotificationListener : NotificationListenerService() {
-
-    companion object {
-        private const val TAG = "NotificationListener"
-        const val ACTION_READ_EXISTING = "ACTION_READ_EXISTING"
-    }
-    
-    private lateinit var settings: NotificationSettings
+    private lateinit var settings: AppSettings
+    private lateinit var reader: NotificationReader
 
     override fun onCreate() {
         super.onCreate()
-        settings = NotificationSettings(this)
+        settings = AppSettings(this)
+        reader = NotificationReader(this, settings)
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_READ_EXISTING -> {
-                readExistingNotifications()
-            }
+    override fun onListenerConnected() {
+        /* Android starts this service after a boot too, and the connection with it */
+        WatchController.onListener(this)
+    }
+
+    override fun onListenerDisconnected() {
+        WatchController.onListener(null)
+        requestRebind(ComponentName(this, NotificationListener::class.java))
+    }
+
+    override fun onDestroy() {
+        WatchController.onListener(null)
+        super.onDestroy()
+    }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification, rankings: RankingMap) {
+        val call = reader.readCall(sbn)
+        if (call != null) {
+            WatchController.onCall(call)
+            return
         }
-        return super.onStartCommand(intent, flags, startId)
-    }
+        /* The same notification turned from ringing to an ongoing call */
+        WatchController.onCallEnded(reader.id(sbn))
 
-    override fun onNotificationPosted(sbn: StatusBarNotification) {
-        try {
-            processNotification(sbn, isExisting = false)
-        } catch (e: Exception) {
-            Log.e(TAG, "Error processing new notification", e)
-        }
-    }
-
-    /**
-     * Reads all currently active notifications and sends them to ESP32S3
-     */
-    fun readExistingNotifications() {
-        try {
-            Log.d(TAG, "Reading existing notifications...")
-            
-            val activeNotifications = activeNotifications
-            if (activeNotifications == null) {
-                Log.w(TAG, "Cannot access active notifications - permission may be missing")
-                return
-            }
-
-            Log.d(TAG, "Found ${activeNotifications.size} active notifications")
-            
-            var processedCount = 0
-            var sentCount = 0
-            
-            // Process each active notification
-            activeNotifications.forEach { sbn ->
-                try {
-                    val wasProcessed = processNotification(sbn, isExisting = true)
-                    processedCount++
-                    if (wasProcessed) sentCount++
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error processing existing notification from ${sbn.packageName}", e)
-                }
-            }
-            
-            Log.d(TAG, "Existing notifications sync completed: $sentCount/$processedCount sent to ESP32S3")
-            
-            // Notify BLE Service about sync completion
-            val intent = Intent(this, BLEService::class.java).apply {
-                action = "SYNC_COMPLETED"
-                putExtra("processed_count", processedCount)
-                putExtra("sent_count", sentCount)
-            }
-            startService(intent)
-            
-        } catch (e: Exception) {
-            Log.e(TAG, "Error reading existing notifications", e)
-        }
-    }
-
-    /**
-     * Process a notification (either new or existing)
-     * @param sbn StatusBarNotification to process
-     * @param isExisting true if this is an existing notification, false if new
-     * @return true if notification was sent to ESP32S3, false if filtered out
-     */
-    private fun processNotification(sbn: StatusBarNotification, isExisting: Boolean): Boolean {
-        try {
-            val packageName = sbn.packageName
-            
-            // Use settings to check if app is enabled
-            if (!settings.isAppEnabled(packageName)) {
-                Log.d(TAG, "Notification from $packageName blocked by settings")
-                return false
-            }
-            
-            // Skip ongoing notifications (like music players, navigation, etc.)
-            if (sbn.isOngoing) {
-                Log.d(TAG, "Skipping ongoing notification from $packageName")
-                return false
-            }
-            
-            // Check quiet hours (but allow existing notifications to be synced)
-            if (!isExisting && settings.isInQuietHours()) {
-                Log.d(TAG, "Notification from $packageName blocked by quiet hours")
-                return false
-            }
-            
-            val extras = sbn.notification.extras
-            val title = extras.getString("android.title") ?: ""
-            val text = extras.getString("android.text") ?: ""
-            
-            // Skip empty notifications
-            if (title.isEmpty() && text.isEmpty()) {
-                Log.d(TAG, "Skipping empty notification from $packageName")
-                return false
-            }
-            
-            val appName = getAppName(packageName)
-            val isPriority = settings.getPriorityApps().contains(packageName)
-            
-            // For existing notifications, use the notification's post time if available
-            val timestamp = if (isExisting && sbn.postTime > 0) {
-                SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(sbn.postTime))
-            } else {
-                SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-            }
-            
-            val notificationData = NotificationData(
-                appName = appName,
-                title = title,
-                text = text,
-                timestamp = timestamp,
-                isPriority = isPriority,
-                packageName = packageName
-            )
-            
-            Log.d(TAG, "${if (isExisting) "Existing" else "New"} notification: $appName - $title ${if (isPriority) "(PRIORITY)" else ""}")
-            
-            // Send to BLE Service immediately (for real-time when connected)
-            val intent = Intent(this, BLEService::class.java).apply {
-                action = "SEND_NOTIFICATION"
-                putExtra("notification_data", notificationData)
-                putExtra("is_existing", isExisting)
-            }
-            startService(intent)
-            
-            // For new notifications, also queue with WorkManager for background reliability
-            if (!isExisting) {
-                // Priority notifications get shorter delay
-                val delay = if (isPriority) 500L else 2000L
-                NotificationWorker.enqueueWork(
-                    context = this,
-                    notificationData = notificationData,
-                    delay = delay
-                )
-                
-                Log.d(TAG, "New notification queued for background delivery ${if (isPriority) "(priority)" else ""}")
-            }
-            
-            return true
-            
-        } catch (e: Exception) {
-            Log.e(TAG, "Error processing notification", e)
-            return false
+        val n = reader.read(sbn, isSilent(sbn, rankings))
+        if (n == null) {
+            WatchController.onNotificationRemoved(reader.id(sbn))
+        } else {
+            WatchController.onNotificationPosted(n)
         }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
-        // Handle notification removal if needed
-        Log.d(TAG, "Notification removed: ${sbn.packageName}")
+        WatchController.onCallEnded(reader.id(sbn))
+        WatchController.onNotificationRemoved(reader.id(sbn))
     }
 
-    override fun onListenerConnected() {
-        super.onListenerConnected()
-        Log.d(TAG, "Notification listener connected")
-        
-        // Start periodic sync worker for background reliability
-        NotificationWorker.startPeriodicSync(this)
-        Log.d(TAG, "Background sync worker started")
+    fun current(): List<WatchNotification> = active().mapNotNull { reader.read(it, silent = true) }
+
+    fun currentCall(): CallInfo? = active().firstNotNullOfOrNull(reader::readCall)
+
+    fun dismiss(id: Int) {
+        find(id)?.let { cancelNotification(it.key) }
     }
 
-    override fun onListenerDisconnected() {
-        super.onListenerDisconnected()
-        Log.d(TAG, "Notification listener disconnected")
+    fun runAction(id: Int, index: Int) {
+        val action = find(id)?.let { reader.actions(it.notification).getOrNull(index) } ?: return
+        if (reader.replyInput(action) == null) fire(action.actionIntent)
     }
 
-    private fun getAppName(packageName: String): String {
-        return try {
-            val packageManager = packageManager
-            val applicationInfo = packageManager.getApplicationInfo(packageName, 0)
-            packageManager.getApplicationLabel(applicationInfo).toString()
-        } catch (e: Exception) {
-            // Fallback to extracting from package name
-            packageName.split(".").lastOrNull()?.replaceFirstChar { 
-                if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() 
-            } ?: packageName
-        }
+    fun reply(id: Int, index: Int, text: String) {
+        val action = find(id)?.let { reader.actions(it.notification).getOrNull(index) } ?: return
+        val input = reader.replyInput(action) ?: return
+        val intent = Intent()
+        val results = Bundle().apply { putCharSequence(input.resultKey, text) }
+        RemoteInput.addResultsToIntent(action.remoteInputs, intent, results)
+        fire(action.actionIntent, intent)
+    }
+
+    /** False when the app did not say how, and the phone itself has to be asked. */
+    fun answerCall(id: Int, answer: Boolean): Boolean {
+        val intent = find(id)?.let { reader.callIntent(it.notification, answer) } ?: return false
+        return fire(intent)
+    }
+
+    /** What a paired watch is meant to use to stop the ringing. */
+    fun silenceRinger(on: Boolean) =
+        requestListenerHints(if (on) HINT_HOST_DISABLE_CALL_EFFECTS else 0)
+
+    private fun active(): List<StatusBarNotification> = try {
+        activeNotifications.orEmpty().toList()
+    } catch (e: RuntimeException) {
+        /* A SecurityException while access is being revoked, or a too large transaction */
+        Log.w(TAG, "Cannot read the notifications", e)
+        emptyList()
+    }
+
+    private fun find(id: Int) = active().find { reader.id(it) == id }
+
+    private fun fire(intent: PendingIntent, fill: Intent? = null): Boolean = try {
+        intent.send(this, 0, fill)
+        true
+    } catch (e: PendingIntent.CanceledException) {
+        Log.w(TAG, "The app cancelled the action", e)
+        false
+    }
+
+    private fun isSilent(sbn: StatusBarNotification, rankings: RankingMap): Boolean {
+        val ranking = Ranking()
+        val quietOnPhone = rankings.getRanking(sbn.key, ranking) &&
+            (ranking.importance <= NotificationManager.IMPORTANCE_LOW ||
+                !ranking.matchesInterruptionFilter())
+        return quietOnPhone || settings.isQuietNow() ||
+            (settings.silentWhenUnlocked && isPhoneInUse())
+    }
+
+    private fun isPhoneInUse(): Boolean {
+        val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+        val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+        return power.isInteractive && !keyguard.isKeyguardLocked
+    }
+
+    companion object {
+        private const val TAG = "NotificationListener"
     }
 }
