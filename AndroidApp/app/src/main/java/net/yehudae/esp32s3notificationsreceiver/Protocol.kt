@@ -32,6 +32,7 @@ object Protocol {
         const val DISMISS = 0x82
         const val DISMISS_ALL = 0x83
         const val FIND_PHONE = 0x84
+        const val WATCH_FOUND = 0x85
         const val MEDIA_KEY = 0x86
         const val ACTION = 0x87
         const val REPLY = 0x88
@@ -101,6 +102,7 @@ object Protocol {
             Evt.HELLO -> WatchEvent.Hello(fields[Tag.VERSION] ?: return null, fields[Tag.BATTERY])
             Evt.DISMISS -> WatchEvent.Dismiss(id ?: return null, fields[Tag.REVISION])
             Evt.DISMISS_ALL -> WatchEvent.DismissAll
+            Evt.WATCH_FOUND -> WatchEvent.WatchFound
             Evt.FIND_PHONE -> WatchEvent.FindPhone(fields[Tag.ON] == 1)
             Evt.MEDIA_KEY -> WatchEvent.Media(MediaKey.entries.getOrNull(key ?: -1) ?: return null)
             Evt.ACTION -> WatchEvent.Action(id ?: return null, index ?: return null)
@@ -151,6 +153,7 @@ sealed interface WatchEvent {
     /** [revision] is what the user saw when deleting. */
     data class Dismiss(val id: Int, val revision: Int?) : WatchEvent
     data object DismissAll : WatchEvent
+    data object WatchFound : WatchEvent
     data class FindPhone(val on: Boolean) : WatchEvent
     data class Media(val key: MediaKey) : WatchEvent
     data class Action(val id: Int, val index: Int) : WatchEvent

@@ -214,13 +214,8 @@ static void on_alert(bool priority)
 	if (screen_on && current_page == PAGE_NOTIFS && ui_user_present()) {
 		ui_notifs_hint_new();
 	} else {
-		ui_menu_close();
-		if (app_settings.dnd) {
-			ui_notifs_show_priority();
-		} else {
-			ui_notifs_show_latest();
-		}
 		ui_go(PAGE_NOTIFS);
+		ui_notifs_show_alert();
 	}
 	screen_wake();
 	keep_on_until = k_uptime_get() + ALERT_SECONDS * MSEC_PER_SEC;
@@ -263,6 +258,12 @@ static void handle_events(uint32_t bits)
 
 	if (bits & UI_EVT_ALERT) {
 		on_alert(bits & UI_EVT_ALERT_PRIORITY);
+	}
+
+	if (bits & UI_EVT_ANSWER_SENT) {
+		ui_toast(T("Sent to phone", "נשלח לטלפון"), 1500, NULL);
+	} else if (bits & UI_EVT_ANSWER_LOST) {
+		ui_toast(T("Not sent", "לא נשלח"), 3000, NULL);
 	}
 
 	if (bits & UI_EVT_PAIR_REJECTED) {

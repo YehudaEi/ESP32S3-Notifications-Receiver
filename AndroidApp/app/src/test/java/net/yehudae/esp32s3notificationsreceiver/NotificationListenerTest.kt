@@ -7,6 +7,8 @@ import android.app.Person
 import android.app.RemoteInput
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
 import android.os.Process
 import android.service.notification.StatusBarNotification
 import android.text.SpannableString
@@ -115,6 +117,37 @@ class NotificationListenerTest {
         assertEquals(one.text, two.text)
         assertNotEquals(one.revision, two.revision)
         assertEquals(one.revision, read(chat("ok" to dana))!!.revision)
+    }
+
+    @Test
+    fun aDoorbellThatRingsAgainIsNews() {
+        fun ring(at: Long, once: Boolean) =
+            read(builder().setWhen(at).setOnlyAlertOnce(once).build())!!.revision
+        assertNotEquals(ring(1, once = false), ring(2, once = false))
+        assertEquals(ring(1, once = false), ring(1, once = false))
+        assertEquals(ring(1, once = true), ring(2, once = true))
+    }
+
+    @Test
+    fun onlyASystemAppRingsForThePhoneItself() {
+        val listener = Robolectric.buildService(NotificationListener::class.java).create().get()
+        val shadow = shadowOf(listener) as ShadowNotificationListenerService
+        fun install(pkg: String, system: Boolean): Int {
+            val info = PackageInfo().apply {
+                packageName = pkg
+                applicationInfo = ApplicationInfo().apply {
+                    packageName = pkg
+                    flags = if (system) ApplicationInfo.FLAG_SYSTEM else 0
+                }
+            }
+            shadowOf(app.packageManager).installPackage(info)
+            val n = sbn(builder().build(), pkg = pkg)
+            shadow.addActiveNotification(n)
+            return reader.id(n)
+        }
+        assertTrue(listener.isPhoneCall(install("com.vendor.incallui", system = true)))
+        assertFalse(listener.isPhoneCall(install("com.voip", system = false)))
+        assertFalse(listener.isPhoneCall(12345))
     }
 
     @Test

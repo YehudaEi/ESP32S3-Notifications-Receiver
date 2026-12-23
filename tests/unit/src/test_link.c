@@ -176,6 +176,54 @@ ZTEST(link, test_nothing_is_lost_when_the_buffers_run_out)
 	zassert_equal(sent[20][1], EVT_HELLO, "and only then hello");
 }
 
+ZTEST(link, test_dismiss_lost_on_the_way_is_sent_again)
+{
+	transport_loses = true;
+	link_dismiss(5, 1);
+	link_dismiss(6, 1);
+	zassert_equal(sent_count, 2, "each one once on a connection");
+	link_delivered(last_sent_token); /* 6 arrived after all */
+	link_set_ready(false);
+	stubs_reset();
+	link_set_ready(true);
+	zassert_equal(sent_count, 2);
+	zassert_equal(sent[0][5], 5);
+	zassert_equal(sent[1][1], EVT_HELLO);
+}
+
+ZTEST(link, test_answer_is_reported_when_it_arrives)
+{
+	transport_loses = true;
+	zassert_ok(link_reply(1, 0, 0));
+	zassert_false(posted & (UI_EVT_ANSWER_SENT | UI_EVT_ANSWER_LOST), "not known yet");
+	link_delivered(last_sent_token);
+	zassert_true(posted & UI_EVT_ANSWER_SENT);
+
+	posted = 0;
+	zassert_ok(link_action(1, 0));
+	link_set_ready(false);
+	zassert_true(posted & UI_EVT_ANSWER_LOST);
+	zassert_false(posted & UI_EVT_ANSWER_SENT);
+}
+
+/* The transport may already work, while the phone does not listen yet */
+ZTEST(link, test_nothing_the_user_does_is_sent_before_the_link_is_ready)
+{
+	link_set_ready(false);
+	zassert_not_ok(link_reply(1, 0, 0));
+	zassert_not_ok(link_action(1, 0));
+	zassert_not_ok(link_call_action(CALL_ANSWER));
+	zassert_not_ok(link_media_key(MEDIA_NEXT));
+	zassert_not_ok(link_find_phone(true));
+	zassert_not_ok(link_dismiss_all());
+	link_stop_find_watch();
+	zassert_equal(sent_count, 0);
+	link_set_ready(true);
+	stubs_reset();
+	link_stop_find_watch();
+	zassert_equal(sent[0][1], EVT_WATCH_FOUND);
+}
+
 ZTEST(link, test_dismiss_says_which_content_was_seen)
 {
 	const uint8_t expected[] = {0xc0, EVT_DISMISS, TAG_ID, 4, 0, 5, 0, 0, 0,

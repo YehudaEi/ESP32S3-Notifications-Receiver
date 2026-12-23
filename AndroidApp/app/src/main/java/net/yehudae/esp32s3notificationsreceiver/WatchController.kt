@@ -301,6 +301,7 @@ object WatchController : Phone, WatchConnection.Listener {
         listener?.reply(id, index, text)
     }
 
+    override fun watchFound() = _state.update { it.copy(findingWatch = false) }
     override fun mediaKey(key: MediaKey) = media.press(key)
     override fun findPhone(on: Boolean) = if (on) ringer.start() else ringer.stop()
 
@@ -310,8 +311,10 @@ object WatchController : Phone, WatchConnection.Listener {
         if (id !in calls) return false
         return when (action) {
             CallAction.SILENCE -> true.also { calls.silence(id) }
-            CallAction.ANSWER -> l.answerCall(id, true) || telecom(answer = true)
-            CallAction.DECLINE -> l.answerCall(id, false) || telecom(answer = false)
+            CallAction.ANSWER -> l.answerCall(id, true) ||
+                (l.isPhoneCall(id) && telecom(answer = true))
+            CallAction.DECLINE -> l.answerCall(id, false) ||
+                (l.isPhoneCall(id) && telecom(answer = false))
         }
     }
 

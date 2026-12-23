@@ -27,9 +27,9 @@ int battery_percent(void)
 
 #define WAIT(cond, what)                                                                           \
 	do {                                                                                       \
-		int left = 400;                                                                    \
+		int left = 4000;                                                                    \
 		while (!(cond) && left-- > 0) {                                                    \
-			k_msleep(50);                                                              \
+			k_msleep(5);                                                               \
 		}                                                                                  \
 		TEST_ASSERT(cond, "timeout: " what);                                               \
 	} while (0)
@@ -96,6 +96,11 @@ static void test_watch(void)
 		link_dismiss(i, 0);
 	}
 	link_dismiss(TEST_ID, 0);
+	/* The subscription is back at once, the encryption and the phone's attention not yet */
+	WAIT(bluetooth_state() == BT_STATE_CONNECTED, "reconnection");
+	TEST_ASSERT(link_reply(1, 0, 0) != 0, "sent before the link was ready");
+	TEST_ASSERT(transport_send((const uint8_t[]){0xc0, EVT_REPLY}, 2, 0) != 0,
+		    "the stack sent it on a link without encryption");
 	WAIT(bluetooth_state() == BT_STATE_READY, "bonded reconnection");
 	TEST_ASSERT(bluetooth_passkey() < 0, "a bonded phone must not need a code");
 	WAIT(bluetooth_state() == BT_STATE_ADVERTISING, "second disconnection");

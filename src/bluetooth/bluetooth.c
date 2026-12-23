@@ -101,7 +101,9 @@ static ssize_t on_write(struct bt_conn *conn, const struct bt_gatt_attr *attr, c
 	/* The phone retries on an ATT error, which cannot fix a message this
 	 * version does not understand. link_receive() logs the reason.
 	 */
-	(void)link_receive(buf, len);
+	if (link_is_ready()) { /* not from a phone that was forgotten a moment ago */
+		(void)link_receive(buf, len);
+	}
 	return len;
 }
 
@@ -154,7 +156,7 @@ BT_GATT_SERVICE_DEFINE(notify_svc,
 	BT_GATT_PRIMARY_SERVICE(&uuid_service),
 	BT_GATT_CHARACTERISTIC(&uuid_rx.uuid, BT_GATT_CHRC_WRITE, BT_GATT_PERM_WRITE_AUTHEN,
 			       NULL, on_write, NULL),
-	BT_GATT_CHARACTERISTIC(&uuid_tx.uuid, BT_GATT_CHRC_NOTIFY, BT_GATT_PERM_NONE,
+	BT_GATT_CHARACTERISTIC(&uuid_tx.uuid, BT_GATT_CHRC_NOTIFY, BT_GATT_PERM_READ_AUTHEN,
 			       NULL, NULL, NULL),
 	BT_GATT_CCC_WITH_WRITE_CB(on_ccc_changed, on_ccc_write,
 				  BT_GATT_PERM_READ | BT_GATT_PERM_WRITE_AUTHEN),
@@ -162,10 +164,15 @@ BT_GATT_SERVICE_DEFINE(notify_svc,
 
 static void on_sent(struct bt_conn *conn, void *user_data)
 {
+	uint32_t token = (uint32_t)(uintptr_t)user_data;
+
+	if (token != 0) {
+		link_delivered(token);
+	}
 	k_sem_give(&send_credits);
 }
 
-int transport_send(const uint8_t *data, size_t len)
+int transport_send(const uint8_t *data, size_t len, uint32_t token)
 {
 	bool may_wait = k_current_get() == k_work_queue_thread_get(&send_queue);
 	struct bt_gatt_notify_params params = {
@@ -174,6 +181,7 @@ int transport_send(const uint8_t *data, size_t len)
 		.data = data,
 		.len = len,
 		.func = on_sent,
+		.user_data = (void *)(uintptr_t)token,
 	};
 	struct bt_conn *conn = get_conn();
 	int err;

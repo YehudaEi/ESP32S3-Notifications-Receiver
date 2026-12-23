@@ -45,6 +45,7 @@ interface Phone {
     /** False when the phone could not do it. */
     fun callAction(id: Int, action: CallAction): Boolean
     fun findPhone(on: Boolean)
+    fun watchFound()
 }
 
 /**
@@ -89,6 +90,7 @@ class WatchSession(
             is WatchEvent.Dismiss -> dismiss(event)
             is WatchEvent.DismissAll ->
                 shown.toMap().forEach { (id, seen) -> dismiss(WatchEvent.Dismiss(id, seen.revision)) }
+            is WatchEvent.WatchFound -> phone.watchFound()
             is WatchEvent.FindPhone -> {
                 /* Always answered: when it cannot ring, the watch has to know */
                 sentStatus = null

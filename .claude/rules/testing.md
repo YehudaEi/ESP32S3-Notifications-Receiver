@@ -17,6 +17,8 @@ paths:
 | `testDebugUnitTest` | פרוטוקול, סשן, התראות אמיתיות, ציור המסכים | ‏GATT, צימוד, ריצה ברקע |
 
 - **ה-shell של Zephyr מסנן כל מה שאינו ASCII.** עברית נבדקת דרך `phone demo`.
+- **המגע וההמתנות ב-`simulator.py` הם בזמן של הסימולטור** (‏`phone touch`, ‏`phone wait`):
+  על מחשב עמוס הוא מפגר, ומגע הלך לאיבוד ב-CI.
 - ‏`phone link off` בסימולטור גורם לכל שליחה להיכשל, ו-`phone motion` מדמה תנועה.
 - **ב-`tests/bsim` השעון והטלפון הם שני images.** ה-callbacks ב-`bluetooth.c` נרשמים
   סטטית, ובאותו image הם היו מופעלים גם אצל הטלפון.
