@@ -39,7 +39,7 @@ struct notification {
 	bool hidden; /* deletion pending, can still be undone */
 	bool synced; /* seen during the sync in progress */
 	char app[32];
-	char title[64];
+	char title[192];
 	char text[384];
 	struct notif_action actions[NOTIF_MAX_ACTIONS];
 };

@@ -37,6 +37,23 @@ static void build_notify(uint32_t id, uint8_t flags, const char *text)
 	msg_add(&m, TAG_ACTION, reply, sizeof(reply));
 }
 
+ZTEST(link, test_long_title)
+{
+	char title[241] = "";
+
+	/* 120 Hebrew letters of two bytes. 95 fit, and the last is not cut in half */
+	for (int i = 0; i < 120; i++) {
+		strcat(title, "ש");
+	}
+	msg_begin(&m, CMD_NOTIFY);
+	msg_u32(&m, TAG_ID, 7);
+	msg_str(&m, TAG_TITLE, title);
+	zassert_ok(msg_send(&m, 20));
+	zassert_true(notif_store_get(0, &n));
+	title[190] = '\0';
+	zassert_str_equal(n.title, title);
+}
+
 ZTEST(link, test_notification_in_small_and_large_frames)
 {
 	const size_t sizes[] = {2, 20, 244};

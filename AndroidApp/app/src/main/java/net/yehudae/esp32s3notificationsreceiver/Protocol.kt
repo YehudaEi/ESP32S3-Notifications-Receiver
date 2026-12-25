@@ -70,7 +70,8 @@ object Protocol {
 
     /* What the watch has room for, in UTF-8 bytes */
     const val MAX_APP = 31
-    const val MAX_TITLE = 63
+    const val MAX_TITLE = 191
+    const val MAX_NAME = 63 // the title of a call or of media
     const val MAX_TEXT = 383
     const val MAX_ACTION = 23
     const val MAX_ARTIST = 47

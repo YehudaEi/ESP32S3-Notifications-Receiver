@@ -86,7 +86,7 @@ ignored, so fields can be added without a new version.
 | 3 | CATEGORY | 1 byte: other, message, email, social, calendar, call, alarm | |
 | 4 | FLAGS | 1 byte. Bit 0: important. Bit 1: silent, store without alerting | |
 | 5 | APP | text | 31 bytes |
-| 6 | TITLE | text | 63 bytes |
+| 6 | TITLE | text | 191 bytes, 63 in MEDIA and CALL |
 | 7 | TEXT | text | 383 bytes |
 | 8 | ACTION | 1 byte (bit 0: takes a reply), then text | 23 bytes |
 | 9 | TZ | 2 bytes, signed minutes from UTC | |

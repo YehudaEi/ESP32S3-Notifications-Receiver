@@ -247,7 +247,7 @@ class WatchSession(
         val msg = MessageBuilder(Protocol.Cmd.CALL).flag(Protocol.Tag.ON, call != null)
         if (call != null) {
             msg.int(Protocol.Tag.ID, call.id, 4)
-                .text(Protocol.Tag.TITLE, call.name, Protocol.MAX_TITLE)
+                .text(Protocol.Tag.TITLE, call.name, Protocol.MAX_NAME)
                 .text(Protocol.Tag.APP, call.app, Protocol.MAX_APP)
         }
         send(msg.build())
