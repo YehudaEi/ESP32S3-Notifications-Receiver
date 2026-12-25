@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Regenerates src/ui/fonts. Needs Node.js; the output is committed, so a normal
-# build does not. Rubik and Noto Emoji are under the SIL Open Font License.
+# Regenerates src/ui/fonts. Needs Node.js and Python; the output is committed, so a normal
+# build does not. Rubik, Noto Emoji and Noto Color Emoji
+# are under the SIL Open Font License.
 set -euo pipefail
 
 out="$(cd "$(dirname "$0")/.." && pwd)/src/ui/fonts"
@@ -31,34 +32,25 @@ npx lv_font_conv --size 60 --bpp 4 --format lvgl --no-compress \
   --font "$rubik/rubik-latin-500-normal.woff" --symbols '0123456789:-' \
   --lv-font-name font_clock --lv-include lvgl.h -o "$out/font_clock.c"
 
-# Noto Emoji is split over many files, and the converter rejects a range that a
-# file does not have. unicode.json lists what is in each one.
-cat > emoji.js <<'JS'
-const fs = require('fs');
-const wanted = [[0x203c, 0x203c], [0x2049, 0x2049], [0x2190, 0x21ff], [0x2300, 0x23ff],
-  [0x25a0, 0x27bf], [0x2900, 0x297f], [0x2b00, 0x2bff], [0x1f300, 0x1f64f],
-  [0x1f680, 0x1f6ff], [0x1f7e0, 0x1f7eb], [0x1f900, 0x1faff]];
-const subsets = JSON.parse(fs.readFileSync('node_modules/@fontsource/noto-emoji/unicode.json'));
-for (const [name, list] of Object.entries(subsets)) {
-  const ranges = [];
-  for (const part of list.replace(/U\+/gi, '').split(',')) {
-    const [lo, hi = lo] = part.split('-');
-    for (const [a, b] of wanted) {
-      const from = Math.max(parseInt(lo, 16), a), to = Math.min(parseInt(hi, 16), b);
-      if (from <= to) ranges.push(`-r\n0x${from.toString(16)}-0x${to.toString(16)}`);
-    }
-  }
-  if (ranges.length) {
-    const id = name.replace(/[[\]]/g, '');
-    console.log(`--font\n${process.argv[2]}/noto-emoji-${id}-400-normal.woff\n${ranges.join('\n')}`);
-  }
-}
-JS
-mapfile -t args < <(node emoji.js "$emoji_dir")
-npx lv_font_conv --size 18 --bpp 2 --format lvgl --no-compress "${args[@]}" \
-  --lv-font-name font_emoji --lv-include lvgl.h -o "$out/font_emoji.c"
+# The moon of "do not disturb", in one colour so that the watch can paint it.
+# Noto Emoji is split over many files, and unicode.json lists what is in each one.
+moon=$(node -p "Object.entries(require('./$emoji_dir/../unicode.json')).find(([, list]) =>
+  list.split(',').some((part) => {
+    const [low, high = low] = part.replace(/U\\+/i, '').split('-').map((n) => parseInt(n, 16));
+    return low <= 0x1f319 && 0x1f319 <= high;
+  }))[0].replace(/[[\\]]/g, '')")
+npx lv_font_conv --size 18 --bpp 4 --format lvgl --no-compress \
+  --font "$emoji_dir/noto-emoji-$moon-400-normal.woff" -r 0x1F319 \
+  --lv-font-name font_moon --lv-include lvgl.h -o "$out/font_moon.c"
+
+# The emoji in colour
+noto=https://raw.githubusercontent.com/googlefonts/noto-emoji/v2026-09-24-unicode18_0
+curl -sSfL -o NotoColorEmoji.ttf "$noto/2D/fonts/NotoColorEmoji.ttf"
+python3 -m venv venv
+venv/bin/pip install --quiet fonttools==4.60.1 pillow==13.0.0
+venv/bin/python "$out/../../../scripts/gen_emoji.py" NotoColorEmoji.ttf "$out"
 
 # The generated header records the full command, and with it the local path
-sed -i "s#-o $out/#-o src/ui/fonts/#" "$out"/*.c
+sed -i "s#-o $out/#-o src/ui/fonts/#" "$out"/font_{small,body,title,clock,moon}.c
 
 ls -la "$out"

@@ -24,13 +24,14 @@
 #define C_RED     lv_color_hex(0xff453a)
 #define C_YELLOW  lv_color_hex(0xffb020)
 
-/* Rubik (Latin, Hebrew, Cyrillic) with a Noto Emoji fallback: scripts/gen_fonts.sh */
+/* Rubik (Latin, Hebrew, Cyrillic) with Noto Color Emoji as a fallback: scripts/gen_fonts.sh */
 LV_FONT_DECLARE(font_small);  /* 14 px */
 LV_FONT_DECLARE(font_body);   /* 18 px */
 LV_FONT_DECLARE(font_title);  /* 22 px, medium */
 LV_FONT_DECLARE(font_clock);  /* 60 px, digits and colon only */
 
-/* Do not disturb: the crescent moon, from Noto Emoji */
+/* Do not disturb: the crescent moon, in one colour from Noto Emoji */
+LV_FONT_DECLARE(font_moon); /* 18 px */
 #define UI_SYMBOL_DND "\xf0\x9f\x8c\x99"
 
 enum ui_page { PAGE_FACE, PAGE_NOTIFS, PAGE_QUICK, PAGE_MEDIA, PAGE_COUNT };

@@ -88,5 +88,9 @@ export ZEPHYR_BASE=$PWD/zephyr BSIM_OUT_PATH=$PWD/tools/bsim BSIM_COMPONENTS_PAT
 
 ## Fonts
 
-`scripts/gen_fonts.sh` regenerates `src/ui/fonts` (needs Node.js). Run it to add
-characters or sizes. The sources are Rubik and Noto Emoji, under the Open Font License.
+`scripts/gen_fonts.sh` regenerates `src/ui/fonts` (needs Node.js and Python). Run it to
+add characters or sizes. The sources are Rubik, Noto Emoji and Noto Color Emoji, under the
+Open Font License.
+
+The emoji are pictures and not letters: `emoji.bin`, about 2 MB, which
+`scripts/gen_emoji.py` makes and `font_emoji.c` shows.

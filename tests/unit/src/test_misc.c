@@ -46,9 +46,23 @@ ZTEST(misc, test_emoji_modifiers_are_not_drawn)
 	zassert_str_equal(out, "🏺 ♂ 👨‍👧");
 }
 
+/* Each flag is the character that scripts/gen_emoji.py gives its picture */
+ZTEST(misc, test_flag_is_one_character)
+{
+	char out[64];
+
+	bidi_protect_numbers(out, sizeof(out), "אב 🇮🇱!");
+	zassert_str_equal(out, "אב \uE0DB!"); /* I = 8, L = 11 */
+	bidi_protect_numbers(out, sizeof(out), "🇦🇦🇿🇿");
+	zassert_str_equal(out, "\uE000\uE2A3");
+	/* Half a flag, cut at the end of a long message */
+	bidi_protect_numbers(out, sizeof(out), "🇮🇱🇮");
+	zassert_str_equal(out, "\uE0DB🇮");
+}
+
 ZTEST(misc, test_bidi_output_never_overflows)
 {
-	const char *in = "אב 054-1234567 גד";
+	const char *in = "אב 054-1234567 🇮🇱 גד";
 
 	for (size_t size = 1; size < 40; size++) {
 		char out[48];

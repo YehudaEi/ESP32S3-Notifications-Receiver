@@ -80,7 +80,7 @@ lv_obj_t *ui_round_button(lv_obj_t *parent, const char *symbol, int size, lv_col
 	lv_obj_set_style_pad_all(button, 0, 0);
 	lv_obj_set_ext_click_area(button, 6);
 	if (strcmp(symbol, UI_SYMBOL_DND) == 0) {
-		lv_obj_set_style_text_font(label, &font_body, 0);
+		lv_obj_set_style_text_font(label, &font_moon, 0);
 	}
 	lv_label_set_text(label, symbol);
 	lv_obj_center(label);

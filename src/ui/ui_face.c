@@ -67,7 +67,7 @@ lv_obj_t *ui_face_create(void)
 	status = ui_label(page, &lv_font_montserrat_20, C_MUTED);
 	lv_label_set_text(status, LV_SYMBOL_BLUETOOTH);
 	lv_obj_align(status, LV_ALIGN_TOP_MID, 0, 24);
-	silent = ui_label(page, &font_body, C_RED);
+	silent = ui_label(page, &font_moon, C_RED);
 	lv_label_set_text(silent, UI_SYMBOL_DND);
 	lv_obj_align(silent, LV_ALIGN_TOP_MID, 30, 26);
 
