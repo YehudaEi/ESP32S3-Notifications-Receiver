@@ -62,6 +62,8 @@ static void on_find(lv_event_t *e)
 	}
 	if (link_find_phone(!phone.finding_phone) != 0) {
 		ui_toast(T("Not sent", "לא נשלח"), 1500, NULL);
+	} else if (phone.finding_phone) {
+		ui_toast(T("Find phone", "מצא את הטלפון"), 1500, NULL);
 	}
 }
 

@@ -5,10 +5,10 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
-import java.io.IOException
 
 /** Makes the phone easy to find: the alarm sound at full volume, also when it is on silent. */
 class PhoneRinger(private val context: Context, private val onChanged: () -> Unit) {
@@ -22,21 +22,9 @@ class PhoneRinger(private val context: Context, private val onChanged: () -> Uni
 
     fun start() {
         if (ringing) return
-        val sound = RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_ALARM)
-            ?: RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_RINGTONE)
-        val p = MediaPlayer()
-        try {
-            p.setAudioAttributes(
-                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-            )
-            if (sound == null) throw IOException("The phone has no alarm sound")
-            p.setDataSource(context, sound)
-            p.isLooping = true
-            p.prepare()
-        } catch (e: Exception) { // IOException, SecurityException or IllegalArgumentException
-            Log.e(TAG, "Cannot ring", e)
-            p.release()
+        val p = sounds().firstNotNullOfOrNull(::open)
+        if (p == null) {
+            Log.e(TAG, "The phone has no sound that can be played")
             onChanged()
             return
         }
@@ -56,6 +44,32 @@ class PhoneRinger(private val context: Context, private val onChanged: () -> Uni
         p.release()
         setVolume(savedVolume)
         onChanged()
+    }
+
+    /** The alarm sound first. The setting may name a file that is gone, so there are others. */
+    private fun sounds(): Sequence<Uri> = sequence {
+        yield(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
+        yield(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))
+        yield(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
+        RingtoneManager.getValidRingtoneUri(context)?.let { yield(it) }
+    }
+
+    private fun open(sound: Uri): MediaPlayer? {
+        val p = MediaPlayer()
+        return try {
+            p.setAudioAttributes(
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+            )
+            p.setDataSource(context, sound)
+            p.isLooping = true
+            p.prepare()
+            p
+        } catch (e: Exception) { // IOException, SecurityException or IllegalArgumentException
+            Log.w(TAG, "Cannot play $sound", e)
+            p.release()
+            null
+        }
     }
 
     private fun setVolume(level: Int) = try {

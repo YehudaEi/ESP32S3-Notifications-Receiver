@@ -306,7 +306,10 @@ object WatchController : Phone, WatchConnection.Listener {
 
     override fun watchFound() = _state.update { it.copy(findingWatch = false) }
     override fun mediaKey(key: MediaKey) = media.press(key)
-    override fun findPhone(on: Boolean) = if (on) ringer.start() else ringer.stop()
+    override fun findPhone(on: Boolean) {
+        if (on) ringer.start() else ringer.stop()
+        if (ringer.ringing) RingActivity.open(app)
+    }
 
     override fun callAction(id: Int, action: CallAction): Boolean {
         val l = listener ?: return false

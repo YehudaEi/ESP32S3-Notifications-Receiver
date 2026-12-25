@@ -37,6 +37,7 @@
     <string name="optional_permissions">Allow answering calls</string>
     <string name="ringing">The watch is looking for this phone</string>
     <string name="stop_ringing">Stop ringing</string>
+    <string name="phone_found">I found it</string>
     <string name="channel_connection">Connection to the watch</string>
     <string name="test_title">It works</string>
     <string name="test_text">This notification came from the phone.</string>
