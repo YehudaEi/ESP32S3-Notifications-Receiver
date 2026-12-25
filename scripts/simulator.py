@@ -171,6 +171,7 @@ def quick_and_media(s):
     s.check("do not disturb stores without opening", s.holds(4, 4))
     s.swipe(*DOWN)
     s.tap(60, 82)
+    s.wait(1.5)  # the toast of do not disturb goes away
     log = s.tap(120, 82)
     s.check("find phone is sent", "84 0e 01 00 01" in clean(log))
     s.shot("38-find-phone")
