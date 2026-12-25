@@ -88,7 +88,9 @@ class WatchSession(
     var ready = false
         private set
 
-    private class Shown(val revision: Int, val actions: List<NotificationAction>) {
+    private class Shown(
+        val revision: Int, val actions: List<NotificationAction>, val timeSeconds: Int
+    ) {
         /** False while it is still on the way. */
         var arrived = false
     }
@@ -197,10 +199,14 @@ class WatchSession(
         if (dismissed != phone.removedOnWatch) phone.removedOnWatch = dismissed.toMap()
     }
 
+    /** The watch has room for the newest only, and dropped the others by itself. */
     private fun dismissAll(onPhone: Boolean) =
-        shown.filterValues { it.arrived }.forEach { (id, seen) ->
-            dismiss(WatchEvent.Dismiss(id, seen.revision, onPhone))
-        }
+        shown.entries.filter { it.value.arrived }
+            .sortedByDescending { it.value.timeSeconds }
+            .take(Protocol.MAX_NOTIFICATIONS)
+            .forEach { (id, seen) ->
+                dismiss(WatchEvent.Dismiss(id, seen.revision, onPhone))
+            }
 
     private fun dismiss(event: WatchEvent.Dismiss) {
         val id = event.id
@@ -222,8 +228,8 @@ class WatchSession(
         dismissed[id] = current.revision
         saveDismissed()
         shown.remove(id)
-        /* The same one is on its way in a sync, and would come back to the watch */
-        if (ready && held?.arrived == false) sendRemoval(id)
+        /* A sync may have brought it back to the watch in the meantime */
+        if (ready) sendRemoval(id)
         if (event.onPhone) phone.dismiss(id)
     }
 
@@ -250,7 +256,7 @@ class WatchSession(
     }
 
     private fun sendNotification(n: WatchNotification) {
-        val sent = Shown(n.revision, n.actions)
+        val sent = Shown(n.revision, n.actions, n.timeSeconds)
         shown[n.id] = sent
         sendTracked(encode(n)) {
             sent.arrived = true
