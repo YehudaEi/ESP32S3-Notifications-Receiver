@@ -70,6 +70,19 @@ ZTEST(notifications, test_full_store_evicts_the_oldest)
 	zassert_equal(notif_store_count(), NOTIF_MAX);
 }
 
+ZTEST(notifications, test_full_store_keeps_a_delete_that_waits)
+{
+	uint32_t revision;
+
+	for (int i = 0; i < NOTIF_MAX; i++) {
+		put(100 + i, 1000 + i, "x");
+	}
+	notif_store_set_hidden(100, true);
+	put(2, 5000, "new");
+	zassert_equal(notif_store_index_of(101), -1, "the oldest that is not deleted is gone");
+	zassert_true(notif_store_remove_hidden(100, &revision), "the phone would never hear of it");
+}
+
 ZTEST(notifications, test_sync_removes_what_the_phone_no_longer_has)
 {
 	put(1, 100, "a");
