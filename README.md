@@ -8,8 +8,9 @@ and an Android app that feeds it over Bluetooth Low Energy.
 ![The watch: clock, notification, quick replies, quick settings, media, call, pairing, find](docs/images/watch.png)
 
 > **Status:** used on the real board with an Android 15 phone, and tested in simulation.
-> Not tried on hardware yet: answering real calls, the battery, the limits of the range
-> and a whole day of use.
+> Not tried on hardware yet: answering real calls, deleting from the phone to the watch,
+> "delete all", finding the watch, the battery, the limits of the range and a whole day
+> of use.
 
 ## What it does
 
