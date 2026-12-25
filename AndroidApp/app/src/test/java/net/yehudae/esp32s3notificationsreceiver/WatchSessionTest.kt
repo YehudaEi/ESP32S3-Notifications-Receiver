@@ -183,6 +183,17 @@ class WatchSessionTest {
     }
 
     @Test
+    fun dismissAllLeavesWhatTheWatchHadNoRoomFor() {
+        connect()
+        (1..40).forEach {
+            phone.list += n(it)
+            session.notificationPosted(n(it))
+        }
+        session.onEvent(WatchEvent.DismissAll)
+        assertEquals((11..40).map { "dismiss $it" }.toSet(), phone.calls.toSet())
+    }
+
+    @Test
     fun dismissAllLeavesWhatIsStillOnTheWay() {
         connect()
         phone.list += listOf(n(1), n(2))
@@ -380,7 +391,6 @@ class WatchSessionTest {
     fun whatWasDeletedWhileItIsSentAgainLeavesTheWatch() {
         phone.list += n(1)
         connect()
-        linkWorks = false
         session.refresh()
         session.onEvent(WatchEvent.Dismiss(1, n(1).revision, onPhone = false))
         assertEquals(listOf(1), ids(Protocol.Cmd.REMOVE))
