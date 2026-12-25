@@ -21,7 +21,7 @@ Connections link. The standard Battery and Device Information services are there
    the user types them on the phone. For a phone it knows, the watch asks for
    encryption by itself.
 2. The phone writes the TX descriptor on **every** connection. That is what makes the
-   watch send `HELLO`, after any `DISMISS` it kept while it was out of range.
+   watch send `HELLO`, after any `DISMISS` and `HIDE` it kept while it was out of range.
 3. On `HELLO` the phone sends the time, its status, the quick replies, a sync, the
    media and a ringing call. A different `VERSION` ends the conversation.
 
@@ -76,6 +76,8 @@ ignored, so fields can be added without a new version.
 | `87` | ACTION | ID, INDEX of the action |
 | `88` | REPLY | ID, INDEX of the action, KEY: index of the quick reply |
 | `89` | CALL_ACTION | ID, KEY: 0 answer, 1 decline, 2 silence |
+| `8a` | HIDE, removed only from the watch: the phone keeps it and does not send this REVISION again | ID, REVISION |
+| `8b` | HIDE_ALL, only what the watch was shown | |
 
 ### Fields
 

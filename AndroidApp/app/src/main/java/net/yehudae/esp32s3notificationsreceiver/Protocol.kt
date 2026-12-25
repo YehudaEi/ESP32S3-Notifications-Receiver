@@ -37,6 +37,8 @@ object Protocol {
         const val ACTION = 0x87
         const val REPLY = 0x88
         const val CALL_ACTION = 0x89
+        const val HIDE = 0x8a
+        const val HIDE_ALL = 0x8b
     }
 
     object Tag {
@@ -107,6 +109,8 @@ object Protocol {
             Evt.HELLO -> WatchEvent.Hello(fields[Tag.VERSION] ?: return null, fields[Tag.BATTERY])
             Evt.DISMISS -> WatchEvent.Dismiss(id ?: return null, fields[Tag.REVISION])
             Evt.DISMISS_ALL -> WatchEvent.DismissAll
+            Evt.HIDE -> WatchEvent.Dismiss(id ?: return null, fields[Tag.REVISION], onPhone = false)
+            Evt.HIDE_ALL -> WatchEvent.HideAll
             Evt.WATCH_FOUND -> WatchEvent.WatchFound
             Evt.FIND_PHONE -> WatchEvent.FindPhone(fields[Tag.ON] == 1)
             Evt.MEDIA_KEY -> WatchEvent.Media(MediaKey.entries.getOrNull(key ?: -1) ?: return null)
@@ -156,8 +160,10 @@ enum class Category { OTHER, MESSAGE, EMAIL, SOCIAL, CALENDAR, CALL, ALARM }
 sealed interface WatchEvent {
     data class Hello(val version: Int, val battery: Int?) : WatchEvent
     /** [revision] is what the user saw when deleting. */
-    data class Dismiss(val id: Int, val revision: Int?) : WatchEvent
+    /** Without [onPhone] it only leaves the watch. */
+    data class Dismiss(val id: Int, val revision: Int?, val onPhone: Boolean = true) : WatchEvent
     data object DismissAll : WatchEvent
+    data object HideAll : WatchEvent
     data object WatchFound : WatchEvent
     data class FindPhone(val on: Boolean) : WatchEvent
     data class Media(val key: MediaKey) : WatchEvent

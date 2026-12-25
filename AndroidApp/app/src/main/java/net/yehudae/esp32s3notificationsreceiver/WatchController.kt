@@ -288,6 +288,10 @@ object WatchController : Phone, WatchConnection.Listener {
             hebrew = Locale.getDefault().language in setOf("he", "iw"))
     }
 
+    override var removedOnWatch: Map<Int, Int>
+        get() = settings.removedOnWatch
+        set(value) { settings.removedOnWatch = value }
+
     override fun dismiss(id: Int) {
         listener?.dismiss(id)
     }
