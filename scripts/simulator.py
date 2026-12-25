@@ -89,6 +89,12 @@ class Simulator:
         return subprocess.run(["convert", f"{self.out}/{name}.png", "-depth", "8", "-crop",
                                f"1x1+{2 * x}+{2 * y}", "rgb:-"], check=True, capture_output=True).stdout
 
+    def area(self, name, x, y, width, height):
+        """The pixels of a part of the watch"""
+        return subprocess.run(["convert", f"{self.out}/{name}.png", "-depth", "8", "-crop",
+                               f"{2 * width}x{2 * height}+{2 * x}+{2 * y}", "rgb:-"],
+                              check=True, capture_output=True).stdout
+
     def count(self, name, color):
         """How many pixels of the window have this color"""
         rgb = subprocess.run(["convert", f"{self.out}/{name}.png", "-depth", "8", "rgb:-"],
@@ -167,6 +173,10 @@ def basics(s):
             "8a 01 04 00 02 00 00 00" in log and "82 01" not in log)
     s.swipe(*DOWN)
     s.shot("08-face-after")
+    s.check("the count of all is hidden while the button says the same",
+            not any(s.area("01-face", 132, 20, 50, 30)))
+    s.check("the count of all stays after they were read",
+            s.holds(1, 0) and any(s.area("08-face-after", 132, 20, 50, 30)))
 
 
 def quick_and_media(s):
@@ -384,6 +394,29 @@ def nobody_there(s):
     s.swipe(*DOWN)
 
 
+def crowded_face(s):
+    s.swipe(*UP)
+    s.swipe(*DOWN)
+    s.shot("41-face-one-was-read")
+    s.shell("phone notify Chat Silent one 2")
+    s.shot("42-face-one-more")
+    s.check("a silent notification is counted on the face", s.holds(4, 3))
+    before, after = (s.area(n, 48, 20, 144, 30) for n in ("41-face-one-was-read", "42-face-one-more"))
+    s.check("the count on the face follows the list", before != after)
+
+    s.swipe(*DOWN)
+    s.tap(60, 82)  # do not disturb
+    s.swipe(*UP)
+    for i in range(8):
+        s.shell(f"phone notify Chat Someone {i}", wait=0.1)
+    s.shell("signal weak")
+    s.shot("43-face-crowded")
+    left, right = (any(s.area("43-face-crowded", x, 20, 12, 30)) for x in (52, 176))
+    edges = s.area("43-face-crowded", 48, 20, 3, 30) + s.area("43-face-crowded", 189, 20, 3, 30)
+    s.check("all the signs fit in the top of the face",
+            s.holds(12, 11) and left and right and not any(edges))
+
+
 def hebrew_and_long_text(s):
     s.swipe(*UP)
     s.swipe(*LEFT)
@@ -429,7 +462,7 @@ def hebrew_and_long_text(s):
 
 
 PARTS = [basics, quick_and_media, alerts_and_menus, deletes_and_calls, toasts,
-         nobody_there, hebrew_and_long_text]
+         nobody_there, crowded_face, hebrew_and_long_text]
 
 
 def clean(log):

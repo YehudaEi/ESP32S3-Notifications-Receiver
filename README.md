@@ -24,7 +24,8 @@ and an Android app that feeds it over Bluetooth Low Energy.
   and turns yellow to show the volume of the phone when that changes.
 - **Find** the phone from the watch, at full volume even on silent and with a window that
   stops it, and the watch from the phone.
-- **Clock** that follows the phone, with both batteries and a warning when the signal
+- **Clock** that follows the phone, with how many notifications wait and how many of them
+  are new, both batteries, and a warning when the signal
   gets weak, before the phone is out of range. The watch is in Hebrew or in
   English, like the phone.
 - **Quiet:** do not disturb on the watch, quiet hours, and per app rules on the phone.

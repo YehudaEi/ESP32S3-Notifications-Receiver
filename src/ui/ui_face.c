@@ -10,6 +10,8 @@
 static lv_obj_t *status;
 static lv_obj_t *silent;
 static lv_obj_t *weak;
+static lv_obj_t *waiting;
+static lv_obj_t *waiting_count;
 static lv_obj_t *clock_label;
 static lv_obj_t *seconds;
 static lv_obj_t *date;
@@ -49,6 +51,7 @@ static void on_pill(lv_event_t *e)
 lv_obj_t *ui_face_create(void)
 {
 	lv_obj_t *page = ui_page_create();
+	lv_obj_t *top;
 
 	lv_obj_add_event_cb(page, on_gesture, LV_EVENT_GESTURE, NULL);
 
@@ -64,16 +67,25 @@ lv_obj_t *ui_face_create(void)
 	lv_obj_set_style_arc_width(arc, 4, LV_PART_INDICATOR);
 	lv_obj_set_style_arc_color(arc, C_CARD, LV_PART_MAIN);
 
-	status = ui_label(page, &lv_font_montserrat_20, C_MUTED);
-	lv_label_set_text(status, LV_SYMBOL_BLUETOOTH);
-	lv_obj_align(status, LV_ALIGN_TOP_MID, 0, 24);
-	silent = ui_label(page, &font_moon, C_RED);
-	lv_label_set_text(silent, UI_SYMBOL_DND);
-	lv_obj_align(silent, LV_ALIGN_TOP_MID, 30, 26);
+	top = lv_obj_create(page);
+	lv_obj_remove_style_all(top);
+	lv_obj_set_size(top, 144, 24);
+	lv_obj_align(top, LV_ALIGN_TOP_MID, 0, 23);
+	lv_obj_set_clickable(top, false);
+	lv_obj_set_flex_flow(top, LV_FLEX_FLOW_ROW);
+	lv_obj_set_flex_align(top, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
+			      LV_FLEX_ALIGN_CENTER);
+	lv_obj_set_style_pad_column(top, 8, 0);
 
-	weak = ui_label(page, &lv_font_montserrat_20, C_YELLOW);
+	weak = ui_label(top, &lv_font_montserrat_20, C_YELLOW);
 	lv_label_set_text(weak, LV_SYMBOL_WARNING);
-	lv_obj_align(weak, LV_ALIGN_TOP_MID, -30, 24);
+	status = ui_label(top, &lv_font_montserrat_20, C_MUTED);
+	lv_label_set_text(status, LV_SYMBOL_BLUETOOTH);
+	silent = ui_label(top, &font_moon, C_RED);
+	lv_label_set_text(silent, UI_SYMBOL_DND);
+	waiting = ui_label(top, &lv_font_montserrat_20, C_MUTED);
+	lv_label_set_text(waiting, LV_SYMBOL_BELL);
+	waiting_count = ui_label(top, &font_body, C_MUTED);
 
 	clock_label = ui_label(page, &font_clock, C_TEXT);
 	lv_obj_align(clock_label, LV_ALIGN_CENTER, 0, -22);
@@ -150,6 +162,7 @@ void ui_face_refresh(void)
 	char text[48];
 	struct tm now;
 	int unread = notif_store_unread();
+	int count = notif_store_count();
 
 	if (timekeeping_local(timekeeping_now(), &now)) {
 		snprintf(text, sizeof(text), "%02d:%02d", now.tm_hour, now.tm_min);
@@ -174,6 +187,11 @@ void ui_face_refresh(void)
 	snprintf(text, sizeof(text), T("%d new", "%d חדשות"), unread);
 	ui_set_phone_text(pill_label, text);
 	ui_set_visible(pill, unread > 0);
+	/* When all of them are new, the button already says how many */
+	snprintf(text, sizeof(text), "%d", count);
+	ui_set_text(waiting_count, text);
+	ui_set_visible(waiting, count > unread);
+	ui_set_visible(waiting_count, count > unread);
 
 	refresh_status();
 	refresh_batteries();
