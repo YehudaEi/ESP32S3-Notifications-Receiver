@@ -17,9 +17,10 @@ and an Android app that feeds it over Bluetooth Low Energy.
   also after being out of range. What arrived meanwhile alerts when you are back.
 - **Answers:** quick replies and the notification's own actions, from the watch.
 - **Calls:** who is calling, with answer, decline and silence.
-- **Media:** what is playing, with play, skip and volume.
-- **Find** the phone from the watch, at full volume even on silent, and the watch from
-  the phone.
+- **Media:** what is playing and how far it is, with play and skip. The rim is the song,
+  and turns yellow to show the volume of the phone when that changes.
+- **Find** the phone from the watch, at full volume even on silent and with a window that
+  stops it, and the watch from the phone.
 - **Clock** that follows the phone, with both batteries and a warning when the signal
   gets weak, before the phone is out of range. The watch is in Hebrew or in
   English, like the phone.

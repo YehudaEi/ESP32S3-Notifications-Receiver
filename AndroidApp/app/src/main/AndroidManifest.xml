@@ -50,6 +50,16 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".RingActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:turnScreenOn="true"
+            tools:targetApi="o_mr1" />
+
         <service
             android:name=".NotificationListener"
             android:exported="false"

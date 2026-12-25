@@ -36,6 +36,7 @@
     <string name="optional_permissions">הרשאה למענה לשיחות</string>
     <string name="ringing">השעון מחפש את הטלפון</string>
     <string name="stop_ringing">הפסקת הצלצול</string>
+    <string name="phone_found">מצאתי</string>
     <string name="channel_connection">החיבור לשעון</string>
     <string name="test_title">זה עובד</string>
     <string name="test_text">ההתראה הזו הגיעה מהטלפון.</string>
