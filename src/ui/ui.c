@@ -152,6 +152,9 @@ void ui_go(enum ui_page page)
 	}
 	ui_menu_close();
 	current_page = page;
+	if (page == PAGE_FACE) {
+		ui_face_refresh(); /* what was read on the way changes the counts */
+	}
 	lv_screen_load_anim(pages[page], page == PAGE_FACE ? leave[from] : enter[page],
 			    screen_on ? SLIDE_MS : 0, 0, false);
 }
