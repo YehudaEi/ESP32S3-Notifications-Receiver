@@ -30,6 +30,18 @@ jobs:
           toolchains: xtensa-espressif_esp32s3_zephyr-elf
           west-group-filter: +babblesim
           west-update-flags: --narrow -o=--depth=1
+      - name: Firmware
+        working-directory: ynotificator
+        run: |
+          west blobs fetch hal_espressif
+          west build -b esp32s3_touch_lcd_1_28/esp32s3/procpu -d build
+          cp build/zephyr/zephyr.bin $GITHUB_WORKSPACE/ynotificator-watch.bin
+      # Before the tests, so that there is something to try also when one fails
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ynotificator-watch.bin
+          archive: false # the file itself and not a zip, under its own name
+          if-no-files-found: error
       - name: Tools for the simulators
         run: |
           sudo apt-get install -y device-tree-compiler libsdl2-dev libfftw3-dev \
@@ -50,18 +62,11 @@ jobs:
         run: |
           west build -b native_sim/native/64 -d build-sim
           scripts/simulator.py build-sim/zephyr/zephyr.exe -o shots
-      - name: Firmware
-        working-directory: ynotificator
-        run: |
-          west blobs fetch hal_espressif
-          west build -b esp32s3_touch_lcd_1_28/esp32s3/procpu -d build
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: firmware
-          path: |
-            ynotificator/build/zephyr/zephyr.bin
-            ynotificator/shots
+          name: watch-screenshots
+          path: ynotificator/shots
           if-no-files-found: ignore
 
   app:
@@ -73,16 +78,55 @@ jobs:
         with:
           java-version: "21"
           distribution: temurin
-          cache: gradle
-      - name: Test, lint and build
+      # Not the cache of setup-java: it keeps nothing from a run that failed, so a
+      # download that was refused would start all over in the next run
+      - uses: actions/cache/restore@v6
+        id: cache
+        with:
+          path: &cached |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.m2/repository/org/robolectric
+          key: app-${{ hashFiles('AndroidApp/**/*.gradle.kts', 'AndroidApp/gradle/**') }}
+          restore-keys: app-
+      # Android installs an update only when the same key signed it. Without the
+      # secret (a fork) the build makes a key of its own.
+      - name: Signing key
+        env:
+          KEYSTORE: ${{ secrets.DEBUG_KEYSTORE }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            mkdir -p ~/.android
+            echo "$KEYSTORE" | base64 -d > ~/.android/debug.keystore
+          fi
+      - name: Build
         working-directory: AndroidApp
-        run: ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease
+        run: |
+          ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk $GITHUB_WORKSPACE/ynotificator-phone.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ynotificator-phone.apk
+          archive: false
+          if-no-files-found: error
+      - name: Test and lint
+        working-directory: AndroidApp
+        run: ./gradlew testDebugUnitTest lintDebug assembleRelease
+      - uses: actions/cache/save@v6
+        if: success() && steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: *cached
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - uses: actions/cache/save@v6
+        if: failure() && steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: *cached
+          key: ${{ steps.cache.outputs.cache-primary-key }}-part-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: app
+          name: app-reports
           path: |
-            AndroidApp/app/build/outputs/apk/debug/app-debug.apk
             AndroidApp/app/build/outputs/screens
             AndroidApp/app/build/reports
           if-no-files-found: ignore
