@@ -46,8 +46,12 @@ and an Android app that feeds it over Bluetooth Low Energy.
 
 ## Install
 
-1. Build and flash the firmware, and build the app: [docs/development.md](docs/development.md).
-2. Install the app: `adb install AndroidApp/app/build/outputs/apk/debug/app-debug.apk`
+1. Download `ynotificator-watch.bin` and `ynotificator-phone.apk`: sign in to GitHub, open a
+   run in [Actions](../../actions/workflows/ci.yml), and they are at the bottom, for 90 days.
+   Or build them: [docs/development.md](docs/development.md).
+2. Connect the watch to the computer and flash it (`pip install esptool`):
+   `esptool --chip esp32s3 write-flash 0x0 ynotificator-watch.bin`. Open the APK on the phone
+   to install the app.
 3. In the app, choose the watch and type the code it shows.
 4. Allow what the app lists as missing. If Android calls it a restricted setting: Settings, Apps,
    YNotificator, the menu, "Allow restricted settings".
