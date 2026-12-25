@@ -1,6 +1,7 @@
 #include "text/bidi.h"
 
 #include <stdbool.h>
+#include <stdint.h>
 #include <string.h>
 
 #define LRM     "\xe2\x80\x8e"
@@ -63,6 +64,18 @@ static size_t emoji_modifier(const char *s)
 	return 0;
 }
 
+/* The place in A to Z of a letter that flags are made of (U+1F1E6..U+1F1FF), or -1 */
+static int flag_letter(const char *s)
+{
+	unsigned char last;
+
+	if (strncmp(s, "\xf0\x9f\x87", 3) != 0) {
+		return -1;
+	}
+	last = s[3];
+	return (last >= 0xa6 && last <= 0xbf) ? last - 0xa6 : -1;
+}
+
 void bidi_protect_numbers(char *dst, size_t dst_size, const char *src)
 {
 	bool rtl = has_rtl(src);
@@ -74,6 +87,23 @@ void bidi_protect_numbers(char *dst, size_t dst_size, const char *src)
 
 		if (skip > 0) {
 			src += skip;
+			continue;
+		}
+
+		int first = flag_letter(src);
+		int second = first >= 0 ? flag_letter(src + 4) : -1;
+
+		if (second >= 0) {
+			uint32_t flag = EMOJI_FLAGS + 26 * first + second;
+
+			if (out + 3 >= dst_size) {
+				break;
+			}
+			dst[out++] = 0xe0 | (flag >> 12);
+			dst[out++] = 0x80 | ((flag >> 6) & 0x3f);
+			dst[out++] = 0x80 | (flag & 0x3f);
+			src += 8;
+			in_number = false;
 			continue;
 		}
 

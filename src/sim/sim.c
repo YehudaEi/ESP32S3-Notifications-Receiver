@@ -165,7 +165,7 @@ static int cmd_demo(const struct shell *sh, size_t argc, char **argv)
 	       "necessary documents. This is very important for our Q4 planning.",
 	       false);
 	notify(3, DEMO_EPOCH - 90000, NOTIF_CAT_CALENDAR, NOTIFY_FLAG_SILENT | NOTIFY_FLAG_PRIORITY,
-	       "Calendar", "רופא שיניים", "מחר, 10:30 - 11:00", false);
+	       "Calendar", "יום העצמאות 🇮🇱", "מחר, 10:30 - 23:00 🎉🍖🔥", false);
 	begin(CMD_SYNC_END);
 	finish();
 	return 0;

@@ -38,9 +38,12 @@ target_sources(app PRIVATE
   src/ui/fonts/font_body.c
   src/ui/fonts/font_clock.c
   src/ui/fonts/font_emoji.c
+  src/ui/fonts/font_moon.c
   src/ui/fonts/font_small.c
   src/ui/fonts/font_title.c
   src/watchdog/watchdog.c
 )
+generate_inc_file_for_target(app src/ui/fonts/emoji.bin
+  ${ZEPHYR_BINARY_DIR}/include/generated/emoji.bin.inc)
 target_sources_ifdef(CONFIG_BT app PRIVATE src/bluetooth/bluetooth.c src/bluetooth/signal.c)
 target_sources_ifdef(CONFIG_APP_SIM app PRIVATE src/sim/sim.c)

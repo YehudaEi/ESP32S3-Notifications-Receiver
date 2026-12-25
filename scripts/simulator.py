@@ -119,6 +119,8 @@ def basics(s):
 
     s.swipe(*UP)
     s.shot("02-notification-hebrew")
+    red, green, blue = s.color("02-notification-hebrew", 107, 94)
+    s.check("an emoji has its colours", red > 200 and green > 200 and blue < 100)
     s.check("opening the list reads the newest", s.holds(3, 2))
     s.swipe(*LEFT)
     s.shot("03-notification-english")
@@ -344,6 +346,11 @@ def nobody_there(s):
 
 
 def hebrew_and_long_text(s):
+    s.swipe(*UP)
+    s.swipe(*LEFT)
+    s.swipe(*LEFT)
+    s.shot("37-flag")
+    s.swipe(*DOWN)
     s.shell("signal weak")
     s.shot("29-weak-signal")
     s.shell("phone language he")
