@@ -46,6 +46,23 @@ static size_t number_span(const char *s)
 	return split ? n : 0;
 }
 
+/* Length of a part that only changes the emoji before it, or 0. The font has a picture
+ * for it, which would be drawn next to the emoji: a skin tone (U+1F3FB..U+1F3FF), and
+ * a joiner with a female or male sign.
+ */
+static size_t emoji_modifier(const char *s)
+{
+	if (strncmp(s, "\xf0\x9f\x8f", 3) == 0 && (unsigned char)s[3] >= 0xbb &&
+	    (unsigned char)s[3] <= 0xbf) {
+		return 4;
+	}
+	if (strncmp(s, "\xe2\x80\x8d\xe2\x99\x80", 6) == 0 ||
+	    strncmp(s, "\xe2\x80\x8d\xe2\x99\x82", 6) == 0) {
+		return 6;
+	}
+	return 0;
+}
+
 void bidi_protect_numbers(char *dst, size_t dst_size, const char *src)
 {
 	bool rtl = has_rtl(src);
@@ -53,6 +70,13 @@ void bidi_protect_numbers(char *dst, size_t dst_size, const char *src)
 	size_t out = 0;
 
 	while (*src != '\0') {
+		size_t skip = emoji_modifier(src);
+
+		if (skip > 0) {
+			src += skip;
+			continue;
+		}
+
 		size_t span = (rtl && !in_number) ? number_span(src) : 0;
 
 		if (span > 0 && out + span + 2 * LRM_LEN < dst_size) {

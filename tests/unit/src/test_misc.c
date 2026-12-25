@@ -33,6 +33,19 @@ ZTEST(misc, test_text_that_needs_no_help_is_untouched)
 	check("", "");
 }
 
+ZTEST(misc, test_emoji_modifiers_are_not_drawn)
+{
+	char out[64];
+
+	bidi_protect_numbers(out, sizeof(out), "ok 👍🏻!");
+	zassert_str_equal(out, "ok 👍!");
+	bidi_protect_numbers(out, sizeof(out), "🤷🏿‍♂️ כן");
+	zassert_str_equal(out, "🤷\xef\xb8\x8f כן");
+	/* Emoji that share the first bytes, and the signs by themselves, stay */
+	bidi_protect_numbers(out, sizeof(out), "🏺 ♂ 👨‍👧");
+	zassert_str_equal(out, "🏺 ♂ 👨‍👧");
+}
+
 ZTEST(misc, test_bidi_output_never_overflows)
 {
 	const char *in = "אב 054-1234567 גד";

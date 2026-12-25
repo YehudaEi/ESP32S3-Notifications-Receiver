@@ -147,7 +147,7 @@ static int cmd_demo(const struct shell *sh, size_t argc, char **argv)
 	finish();
 
 	begin(CMD_REPLIES);
-	add_str(TAG_REPLY, "כן 👍");
+	add_str(TAG_REPLY, "כן 👍🏻");
 	add_str(TAG_REPLY, "לא");
 	add_str(TAG_REPLY, "בדרך");
 	add_str(TAG_REPLY, "אחזור אליך");
