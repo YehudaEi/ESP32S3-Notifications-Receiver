@@ -11,7 +11,8 @@
 #define SIGNAL_UNKNOWN  127 /* the controller has no reading */
 
 struct signal {
-	int16_t average_x8; /* dBm * 8, 0 before the first reading */
+	int16_t average_x8; /* dBm * 8 */
+	uint8_t readings;   /* up to 2 */
 	bool weak;
 };
 

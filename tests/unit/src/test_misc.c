@@ -100,6 +100,21 @@ ZTEST(misc, test_protected_text_always_fits)
 	zassert_equal(out[strlen(out) - 1], '!', "the end was cut");
 }
 
+ZTEST(misc, test_wrong_first_reading_is_not_a_weak_signal)
+{
+	const int8_t near[][5] = {{-106, -65, -64, -66, -65}, {-65, -106, -65, -64, -66}};
+
+	/* As it was on the board, with the phone next to it */
+	for (size_t i = 0; i < ARRAY_SIZE(near); i++) {
+		struct signal s = {0};
+
+		for (size_t j = 0; j < ARRAY_SIZE(near[i]); j++) {
+			signal_update(&s, near[i][j]);
+			zassert_false(s.weak, "row %u, reading %u", i, j);
+		}
+	}
+}
+
 ZTEST(misc, test_weak_signal)
 {
 	struct signal s = {0};
@@ -126,8 +141,9 @@ ZTEST(misc, test_weak_signal)
 		zassert_false(signal_update(&s, i % 2 ? -87 : -84));
 	}
 
-	/* Weak from the start: said at once */
+	/* Weak from the start: said with the second reading */
 	s = (struct signal){0};
+	zassert_false(signal_update(&s, -91));
 	zassert_true(signal_update(&s, -91));
 	zassert_true(s.weak);
 }
