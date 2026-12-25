@@ -60,6 +60,7 @@ void ui_face_refresh(void);
 lv_obj_t *ui_notifs_create(void);
 void ui_notifs_refresh(void);
 bool ui_notifs_can_undo(void);
+void ui_notifs_check_replies(void);
 void ui_notifs_show_alert(void); /* the newest one that lit the screen */
 void ui_notifs_hint_new(void);      /* without replacing what is being read */
 void ui_notifs_leave(void);

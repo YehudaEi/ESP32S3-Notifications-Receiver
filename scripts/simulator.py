@@ -325,6 +325,17 @@ def toasts(s):
                 re.search(rf"^\s+{one} 01 04 00 01 .*^\s+{everything}\s", s.log[start:], re.M | re.S))
         s.swipe(*DOWN)
 
+    s.shell("phone demo")
+    s.swipe(*UP)
+    s.tap(95, 209)
+    s.tap(120, 95)
+    start = len(s.log)
+    s.shell("phone replies No Yes")
+    s.tap(120, 72)
+    s.check("replies that changed close their menu, and none is sent",
+            not re.search(r"^\s+88\s", s.log[start:], re.M))
+    s.swipe(*DOWN)
+
     # Opened from the clock: the newest, whatever arrived while it was closed
     s.shell("phone demo")
     s.shell('phone notify Chat Silent "one" 2')
