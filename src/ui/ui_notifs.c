@@ -76,13 +76,15 @@ static void show_index(int index)
 		return;
 	}
 
-	bool same = shown.id == n.id && strcmp(shown.text, n.text) == 0;
+	bool same = shown.id == n.id && strcmp(shown.title, n.title) == 0 &&
+		    strcmp(shown.text, n.text) == 0;
 
 	shown = n;
 	lv_obj_set_style_bg_color(dot, category_color(&n), 0);
 	ui_set_phone_text(app, n.app);
 	ui_set_phone_text(title, n.title);
 	ui_set_phone_text(body, n.text);
+	ui_set_visible(body, n.text[0] != '\0');
 	if (!same) {
 		lv_obj_scroll_to_y(scroller, 0, LV_ANIM_OFF);
 	}
@@ -328,6 +330,19 @@ static void on_gesture(lv_event_t *e)
 	}
 }
 
+/* LVGL takes a swipe as a scroll even where no text is left in its direction, and the
+ * page would never see it. So only the directions that have text are open to a scroll. */
+static void on_scroller_touch(lv_event_t *e)
+{
+	lv_dir_t dir = LV_DIR_VER; /* once it scrolls, the finger may also go back */
+
+	if (lv_event_get_code(e) == LV_EVENT_PRESSED) {
+		dir = (lv_obj_get_scroll_top(scroller) > 0 ? LV_DIR_TOP : LV_DIR_NONE) |
+		      (lv_obj_get_scroll_bottom(scroller) > 0 ? LV_DIR_BOTTOM : LV_DIR_NONE);
+	}
+	lv_obj_set_scroll_dir(scroller, dir);
+}
+
 static void on_loaded(lv_event_t *e)
 {
 	ui_notifs_refresh();
@@ -374,21 +389,20 @@ lv_obj_t *ui_notifs_create(void)
 	meta = ui_label(content, &font_small, C_MUTED);
 	lv_obj_align(meta, LV_ALIGN_TOP_MID, 0, 34);
 
-	title = ui_text_label(content, &font_title, C_TEXT, 190);
-	lv_obj_set_height(title, 28);
-	lv_label_set_long_mode(title, LV_LABEL_LONG_MODE_DOTS);
-	lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 54);
-
 	scroller = lv_obj_create(content);
 	lv_obj_remove_style_all(scroller);
-	lv_obj_set_size(scroller, 208, 104);
-	lv_obj_align(scroller, LV_ALIGN_TOP_MID, 0, 84);
-	lv_obj_set_scroll_dir(scroller, LV_DIR_VER);
-	/* Not elastic: at the end of the text a swipe is a gesture, not a scroll */
+	lv_obj_set_size(scroller, 208, 134);
+	lv_obj_align(scroller, LV_ALIGN_TOP_MID, 0, 54);
+	lv_obj_set_flex_flow(scroller, LV_FLEX_FLOW_COLUMN);
+	lv_obj_set_flex_align(scroller, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
+			      LV_FLEX_ALIGN_CENTER);
+	lv_obj_add_event_cb(scroller, on_scroller_touch, LV_EVENT_PRESSED, NULL);
+	lv_obj_add_event_cb(scroller, on_scroller_touch, LV_EVENT_SCROLL_BEGIN, NULL);
 	lv_obj_set_scroll_elastic(scroller, false);
 	lv_obj_set_gesture_bubble(scroller, true);
+	/* Scrolls with the text: some apps put all they have to say in the title */
+	title = ui_text_label(scroller, &font_title, C_TEXT, 190);
 	body = ui_text_label(scroller, &font_body, lv_color_hex(0xe0e0e0), 200);
-	lv_obj_align(body, LV_ALIGN_TOP_MID, 0, 0);
 
 	buttons = lv_obj_create(content);
 	lv_obj_remove_style_all(buttons);

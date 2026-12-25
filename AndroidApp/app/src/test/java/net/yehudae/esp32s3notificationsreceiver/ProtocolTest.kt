@@ -30,6 +30,15 @@ class ProtocolTest {
     }
 
     @Test
+    fun longTitleIsNotCutToTheLengthOfAName() {
+        fun titleBytes(letters: Int) = WatchSession.encode(
+            WatchNotification(1, 0, Category.OTHER, "", "ש".repeat(letters), "")
+        ).size - WatchSession.encode(WatchNotification(1, 0, Category.OTHER, "", "ש", "")).size + 2
+        assertEquals(190, titleBytes(95))
+        assertEquals(190, titleBytes(120)) // what the watch keeps, in whole letters
+    }
+
+    @Test
     fun longMessageIsSplitAndNumbered() {
         val message = ByteArray(1000) { it.toByte() }
         val frames = Protocol.frames(message, 20)
