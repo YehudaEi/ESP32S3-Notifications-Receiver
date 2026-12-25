@@ -42,6 +42,7 @@ jobs:
           path: ynotificator-watch.bin
           archive: false # the file itself and not a zip, under its own name
           if-no-files-found: error
+          retention-days: 90
       - name: Tools for the simulators
         run: |
           sudo apt-get install -y device-tree-compiler libsdl2-dev libfftw3-dev \
@@ -99,6 +100,7 @@ jobs:
           path: ynotificator-phone.apk
           archive: false
           if-no-files-found: error
+          retention-days: 90
       - name: Test and lint
         working-directory: AndroidApp
         run: ./gradlew testDebugUnitTest lintDebug assembleRelease
@@ -107,8 +109,9 @@ jobs:
         with:
           path: *cached
           key: ${{ steps.cache.outputs.cache-primary-key }}
+      # Once for each key: every one takes 1.3 GB of the 10 GB that all caches share
       - uses: actions/cache/save@v6
-        if: failure() && steps.cache.outputs.cache-hit != 'true'
+        if: failure() && !startsWith(steps.cache.outputs.cache-matched-key, steps.cache.outputs.cache-primary-key)
         with:
           path: *cached
           key: ${{ steps.cache.outputs.cache-primary-key }}-part-${{ github.run_id }}-${{ github.run_attempt }}
