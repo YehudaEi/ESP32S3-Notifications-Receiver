@@ -10,7 +10,7 @@ with its two tests.
 | --- | --- | --- |
 | Service | `12345678-1234-1234-1234-123456789abc` | advertised |
 | RX, phone to watch | `87654321-4321-4321-4321-cba987654321` | write with response |
-| TX, watch to phone | `87654322-4321-4321-4321-cba987654321` | notify |
+| TX, watch to phone | `87654322-4321-4321-4321-cba987654321` | indicate: the watch keeps a deletion until the phone confirms it |
 
 Writing to RX and to the TX descriptor needs an authenticated (passkey), LE Secure
 Connections link. The standard Battery and Device Information services are there too.
@@ -30,7 +30,7 @@ and after 20 seconds a phone it does not know while another one is paired.
 
 ## Frames
 
-Every write and every notification is one frame: a header byte, then a part of a message.
+Every write and every indication is one frame: a header byte, then a part of a message.
 
 | Bit | Meaning |
 | --- | --- |

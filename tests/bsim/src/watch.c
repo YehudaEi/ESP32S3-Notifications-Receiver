@@ -141,6 +141,34 @@ static void test_watch_far(void)
 	test_watch_at(true);
 }
 
+/* The phone goes out of range, and for some seconds the watch does not know */
+static void test_watch_lost(void)
+{
+	uint32_t devices[] = {DEV_PHONE};
+	uint32_t channels[] = {0};
+	uint32_t *ids = bs_open_back_channel(DEV_WATCH, devices, channels, 1);
+
+	TEST_ASSERT(ids != NULL);
+	TEST_ASSERT(settings_subsys_init() == 0);
+	TEST_ASSERT(bluetooth_init() == 0);
+	show_passkey(ids[0]);
+	WAIT(bluetooth_state() == BT_STATE_READY, "ready");
+
+	TEST_ASSERT(link_reply(1, 0, 0) == 0);
+	TEST_ASSERT(k_event_wait(&events, UI_EVT_ANSWER_SENT, false, K_SECONDS(5)) != 0,
+		    "the phone has it, and the watch does not say so");
+	k_event_clear(&events, UI_EVT_ANSWER_SENT);
+
+	k_sleep(K_SECONDS(1)); /* gone by now */
+	TEST_ASSERT(bluetooth_state() == BT_STATE_READY, "noticed too early to test this");
+	TEST_ASSERT(link_reply(2, 0, 0) == 0);
+	TEST_ASSERT(k_event_wait(&events, UI_EVT_ANSWER_LOST, false, K_SECONDS(20)) != 0,
+		    "a lost reply was not reported");
+	TEST_ASSERT(k_event_test(&events, UI_EVT_ANSWER_SENT) == 0,
+		    "a reply that nobody received was reported as sent");
+	TEST_PASS("watch_lost");
+}
+
 /* No phone around for longer than the fast advertising lasts */
 static void test_watch_alone(void)
 {
@@ -157,6 +185,7 @@ static void test_watch_alone(void)
 static const struct bst_test_instance tests[] = {
 	{.test_id = "watch", .test_main_f = test_watch},
 	{.test_id = "watch_far", .test_main_f = test_watch_far},
+	{.test_id = "watch_lost", .test_main_f = test_watch_lost},
 	{.test_id = "watch_alone", .test_main_f = test_watch_alone},
 	BSTEST_END_MARKER,
 };
