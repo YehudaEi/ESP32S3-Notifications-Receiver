@@ -11,6 +11,7 @@ static lv_obj_t *status;
 static lv_obj_t *silent;
 static lv_obj_t *weak;
 static lv_obj_t *clock_label;
+static lv_obj_t *seconds;
 static lv_obj_t *date;
 static lv_obj_t *batteries;
 static lv_obj_t *pill;
@@ -76,6 +77,8 @@ lv_obj_t *ui_face_create(void)
 
 	clock_label = ui_label(page, &font_clock, C_TEXT);
 	lv_obj_align(clock_label, LV_ALIGN_CENTER, 0, -22);
+
+	seconds = ui_label(page, &font_body, C_MUTED);
 
 	date = ui_label(page, &font_body, C_MUTED);
 	lv_obj_align(date, LV_ALIGN_CENTER, 0, 24);
@@ -151,6 +154,9 @@ void ui_face_refresh(void)
 	if (timekeeping_local(timekeeping_now(), &now)) {
 		snprintf(text, sizeof(text), "%02d:%02d", now.tm_hour, now.tm_min);
 		ui_set_text(clock_label, text);
+		snprintf(text, sizeof(text), "%02d", now.tm_sec);
+		ui_set_text(seconds, text);
+		lv_obj_align_to(seconds, clock_label, LV_ALIGN_OUT_RIGHT_BOTTOM, 3, 5);
 		if (app_settings.hebrew) {
 			snprintf(text, sizeof(text), "%s, %d ב%s", hebrew_days[now.tm_wday],
 				 now.tm_mday, hebrew_months[now.tm_mon]);
@@ -160,6 +166,7 @@ void ui_face_refresh(void)
 		ui_set_phone_text(date, text);
 	} else {
 		ui_set_text(clock_label, "--:--");
+		ui_set_text(seconds, "");
 		ui_set_text(date, bluetooth_is_paired() ? T("Waiting for phone", "ממתין לטלפון")
 						      : T("Pair in the app", "הצמד מהאפליקציה"));
 	}
