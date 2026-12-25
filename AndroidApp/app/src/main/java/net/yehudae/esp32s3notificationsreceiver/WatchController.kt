@@ -102,10 +102,6 @@ object WatchController : Phone, WatchConnection.Listener {
     private fun adapter(): BluetoothAdapter? =
         (app.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
 
-    fun hasBluetoothPermission() = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-        ContextCompat.checkSelfPermission(app, Manifest.permission.BLUETOOTH_CONNECT) ==
-        PackageManager.PERMISSION_GRANTED
-
     /** Does nothing when already connected or when there is nothing to connect to. */
     fun connect() {
         handler.removeCallbacks(retry)
@@ -115,7 +111,7 @@ object WatchController : Phone, WatchConnection.Listener {
         val blocked = when {
             address == null -> Link.NO_WATCH
             !settings.enabled -> Link.OFF
-            !hasBluetoothPermission() -> Link.NO_PERMISSION
+            !Access.BLUETOOTH.granted(app) -> Link.NO_PERMISSION
             adapter == null || !adapter.isEnabled -> Link.BLUETOOTH_OFF
             else -> stopped
         }

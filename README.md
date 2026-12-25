@@ -46,7 +46,7 @@ and an Android app that feeds it over Bluetooth Low Energy.
 1. Build and flash the firmware, and build the app: [docs/development.md](docs/development.md).
 2. Install the app: `adb install AndroidApp/app/build/outputs/apk/debug/app-debug.apk`
 3. In the app, choose the watch and type the code it shows.
-4. Allow notification access. If Android calls it a restricted setting: Settings, Apps,
+4. Allow what the app lists as missing. If Android calls it a restricted setting: Settings, Apps,
    YNotificator, the menu, "Allow restricted settings".
 
 To pair another phone, choose "Forget phone" on the watch first.
