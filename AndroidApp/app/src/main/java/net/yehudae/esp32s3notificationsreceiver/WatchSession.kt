@@ -1,6 +1,7 @@
 package net.yehudae.esp32s3notificationsreceiver
 
 import java.util.Objects
+import kotlin.math.abs
 
 data class NotificationAction(val title: String, val isReply: Boolean)
 
@@ -21,7 +22,26 @@ data class WatchNotification(
 )
 
 data class CallInfo(val id: Int, val name: String, val app: String)
-data class MediaInfo(val title: String, val artist: String, val playing: Boolean)
+data class MediaInfo(
+    val title: String, val artist: String, val playing: Boolean, val progress: Progress? = null
+) {
+    /** The watch goes on counting by itself, so the time that passes is not a change. */
+    fun isWhatShows(sent: MediaInfo?, nowMs: Long): Boolean {
+        if (sent == null || copy(progress = null) != sent.copy(progress = null)) return false
+        val a = progress ?: return sent.progress == null
+        val b = sent.progress ?: return false
+        return a.durationMs == b.durationMs && a.speedPercent == b.speedPercent &&
+            abs(a.positionAt(nowMs) - b.positionAt(nowMs)) < 1500
+    }
+}
+
+/** [positionMs] was right at [atMs] of the clock of [Phone.elapsedMs]. Speed 0: it stands. */
+data class Progress(
+    val positionMs: Long, val durationMs: Long, val speedPercent: Int, val atMs: Long
+) {
+    fun positionAt(nowMs: Long) =
+        (positionMs + (nowMs - atMs) * speedPercent / 100).coerceIn(0, durationMs)
+}
 data class PhoneStatus(
     val battery: Int, val charging: Boolean, val ringing: Boolean, val hebrew: Boolean,
 )
@@ -34,8 +54,12 @@ interface Phone {
     fun isQuiet(): Boolean
     fun status(): PhoneStatus
     fun media(): MediaInfo?
+    /** Of whatever plays, in percent. Null when it cannot be read. */
+    fun volume(): Int?
     fun cannedReplies(): List<String>
     fun epochSeconds(): Int
+    /** Goes on evenly, also while the phone sleeps. */
+    fun elapsedMs(): Long
     fun utcOffsetMinutes(): Int
 
     fun dismiss(id: Int)
@@ -80,6 +104,7 @@ class WatchSession(
     private var sentTime = 0
     private var sentStatus: PhoneStatus? = null
     private var sentMedia: MediaInfo? = null
+    private var sentVolume: Int? = null
     private var call: CallInfo? = null
     private var sentCall: CallInfo? = null
     private var handledCall: Int? = null
@@ -128,6 +153,7 @@ class WatchSession(
         sendTime()
         sentStatus = null
         sentMedia = null
+        sentVolume = null
         statusChanged()
         repliesChanged()
         sync()
@@ -221,14 +247,24 @@ class WatchSession(
     fun mediaChanged() {
         if (!ready) return
         val media = phone.media()
-        if (media == sentMedia) return
+        val volume = phone.volume()
+        val now = phone.elapsedMs()
+        val sameMedia = media?.isWhatShows(sentMedia, now) ?: (sentMedia == null)
+        if (sameMedia && volume == sentVolume) return
         sentMedia = media
+        sentVolume = volume
         val msg = MessageBuilder(Protocol.Cmd.MEDIA)
         if (media != null) {
-            msg.text(Protocol.Tag.TITLE, media.title, Protocol.MAX_TITLE)
+            msg.text(Protocol.Tag.TITLE, media.title, Protocol.MAX_NAME)
                 .text(Protocol.Tag.ARTIST, media.artist, Protocol.MAX_ARTIST)
                 .flag(Protocol.Tag.PLAYING, media.playing)
+            media.progress?.let {
+                msg.int(Protocol.Tag.POSITION, it.positionAt(now).toInt(), 4)
+                    .int(Protocol.Tag.DURATION, it.durationMs.toInt(), 4)
+                    .int(Protocol.Tag.SPEED, it.speedPercent, 2)
+            }
         }
+        volume?.let { msg.u8(Protocol.Tag.VOLUME, it) }
         send(msg.build())
     }
 

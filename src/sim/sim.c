@@ -109,6 +109,28 @@ static void notify(uint32_t id, uint32_t when, uint8_t category, uint8_t flags, 
 	finish();
 }
 
+static void media(uint8_t volume)
+{
+	uint8_t speed[2];
+
+	begin(CMD_MEDIA);
+	add_str(TAG_TITLE, "ירושלים של זהב");
+	add_str(TAG_ARTIST, "שולי נתן");
+	add_u8(TAG_PLAYING, 1);
+	add_u8(TAG_VOLUME, volume);
+	add_u32(TAG_POSITION, 83000);
+	add_u32(TAG_DURATION, 225000);
+	sys_put_le16(100, speed);
+	add(TAG_SPEED, speed, sizeof(speed));
+	finish();
+}
+
+static int cmd_volume(const struct shell *sh, size_t argc, char **argv)
+{
+	media(atoi(argv[1]));
+	return 0;
+}
+
 static int cmd_demo(const struct shell *sh, size_t argc, char **argv)
 {
 	uint8_t tz[2];
@@ -132,11 +154,7 @@ static int cmd_demo(const struct shell *sh, size_t argc, char **argv)
 	add_str(TAG_REPLY, "OK, thanks!");
 	finish();
 
-	begin(CMD_MEDIA);
-	add_str(TAG_TITLE, "ירושלים של זהב");
-	add_str(TAG_ARTIST, "שולי נתן");
-	add_u8(TAG_PLAYING, 1);
-	finish();
+	media(60);
 
 	begin(CMD_SYNC_BEGIN);
 	finish();
@@ -280,6 +298,7 @@ SHELL_STATIC_SUBCMD_SET_CREATE(phone_cmds,
 	SHELL_CMD_ARG(motion, NULL, "The watch moved", cmd_motion, 1, 0),
 	SHELL_CMD_ARG(link, NULL, "<on|off> - off: events fail to send", cmd_link, 2, 0),
 	SHELL_CMD_ARG(call, NULL, "[name] - without a name the call ends", cmd_call, 1, 1),
+	SHELL_CMD_ARG(volume, NULL, "<percent> - changed on the phone", cmd_volume, 2, 0),
 	SHELL_CMD_ARG(find, NULL, "<on|off>", cmd_find, 2, 0),
 	SHELL_CMD_ARG(list, NULL, "What the watch holds", cmd_list, 1, 0),
 	SHELL_SUBCMD_SET_END);

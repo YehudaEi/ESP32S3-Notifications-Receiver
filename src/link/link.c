@@ -298,11 +298,19 @@ static int send_hello(void)
 	return send_tracked(&evt, 0);
 }
 
+uint32_t link_media_position(const struct phone_state *s)
+{
+	int64_t passed = (k_uptime_get() - s->media_time) * s->media_speed / 100;
+
+	return MIN(s->media_position + passed, s->media_duration);
+}
+
 static void forget_live_state(void)
 {
 	/* Whatever was live on the phone is unknown from here on */
 	state.battery_known = false;
 	state.media_active = false;
+	state.volume_known = false;
 	state.call_active = false;
 	state.find_watch = false;
 	state.finding_phone = false;
@@ -470,6 +478,11 @@ static int on_state(uint8_t cmd, struct proto_iter *it)
 		next.media_title[0] = '\0';
 		next.media_artist[0] = '\0';
 		next.media_playing = false;
+		next.volume_known = false;
+		next.media_duration = 0;
+		next.media_position = 0;
+		next.media_speed = 0;
+		next.media_time = k_uptime_get();
 		break;
 	case CMD_CALL:
 		next.call_name[0] = '\0';
@@ -515,6 +528,19 @@ static int on_state(uint8_t cmd, struct proto_iter *it)
 			break;
 		case TAG_PLAYING:
 			next.media_playing = proto_tlv_uint(&tlv, 1, 0);
+			break;
+		case TAG_POSITION:
+			next.media_position = proto_tlv_uint(&tlv, 4, 0);
+			break;
+		case TAG_DURATION:
+			next.media_duration = proto_tlv_uint(&tlv, 4, 0);
+			break;
+		case TAG_SPEED:
+			next.media_speed = proto_tlv_uint(&tlv, 2, 0);
+			break;
+		case TAG_VOLUME:
+			next.volume_known = tlv.len == 1;
+			next.volume = MIN(proto_tlv_uint(&tlv, 1, 0), 100);
 			break;
 		case TAG_ID:
 			next.call_id = proto_tlv_uint(&tlv, 4, 0);

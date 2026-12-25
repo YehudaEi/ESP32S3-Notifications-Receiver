@@ -19,7 +19,12 @@ class WatchSessionTest {
         override fun notifications() = list.toList().takeIf { readable }
         override fun isQuiet() = quiet
         override fun status() = PhoneStatus(80, false, false, false)
-        override fun media(): MediaInfo? = null
+        var volume: Int? = 40
+        var media: MediaInfo? = null
+        var elapsed = 5000L
+        override fun media() = media
+        override fun elapsedMs() = elapsed
+        override fun volume() = volume
         override fun cannedReplies() = listOf("yes", "", "no")
         override fun epochSeconds() = now
         override fun utcOffsetMinutes() = offset
@@ -164,6 +169,55 @@ class WatchSessionTest {
         session.minuteTick()
         session.minuteTick()
         assertEquals(2, sent.size)
+    }
+
+    @Test
+    fun volumeIsSentWhenItReallyChanged() {
+        connect()
+        session.onEvent(WatchEvent.Media(MediaKey.VOLUME_UP))
+        session.mediaChanged() // already at the limit, for example
+        assertTrue(sent.isEmpty())
+        phone.volume = 47
+        session.mediaChanged()
+        assertEquals(1, sent.size)
+        /* Also when nothing plays: the command, then only the volume */
+        assertEquals(
+            listOf<Byte>(Protocol.Cmd.MEDIA.toByte(), Protocol.Tag.VOLUME.toByte(), 1, 0, 47),
+            sent[0].toList()
+        )
+    }
+
+    private fun play(positionMs: Long, speed: Int = 100) {
+        phone.media = MediaInfo("t", "a", speed > 0, Progress(positionMs, 200_000, speed, phone.elapsed))
+        session.mediaChanged()
+    }
+
+    @Test
+    fun aSongThatJustGoesOnIsNotSentAgain() {
+        connect()
+        play(10_000)
+        assertEquals(1, sent.size)
+        phone.elapsed += 30_000
+        session.mediaChanged()
+        play(40_300) // the app reports where it is
+        assertEquals(1, sent.size)
+        play(90_000) // moved by the user
+        assertEquals(2, sent.size)
+        play(90_000, speed = 0) // paused
+        assertEquals(3, sent.size)
+    }
+
+    @Test
+    fun thePositionIsAsOfTheSending() {
+        connect()
+        phone.media = MediaInfo("t", "a", true, Progress(10_000, 200_000, 150, phone.elapsed))
+        phone.elapsed += 2000
+        session.mediaChanged()
+        val expected = MessageBuilder(Protocol.Cmd.MEDIA).text(Protocol.Tag.TITLE, "t", 9)
+            .text(Protocol.Tag.ARTIST, "a", 9).flag(Protocol.Tag.PLAYING, true)
+            .int(Protocol.Tag.POSITION, 13_000, 4).int(Protocol.Tag.DURATION, 200_000, 4)
+            .int(Protocol.Tag.SPEED, 150, 2).u8(Protocol.Tag.VOLUME, 40).build()
+        assertEquals(expected.toList(), sent[0].toList())
     }
 
     @Test

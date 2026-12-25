@@ -55,6 +55,7 @@ The mouse is the finger. The terminal is a shell that plays the phone:
 | `phone demo` | connect and send a set of notifications |
 | `phone notify <app> <title> <text>` | one notification, ASCII only |
 | `phone call <name>`, `phone find on` | a call, find the watch |
+| `phone volume <percent>` | the volume changed on the phone |
 | `phone list` | what the watch holds |
 | `signal weak`, `signal good` | the end of the range |
 | `pair 123456`, `pair` | show and hide a pairing code |
