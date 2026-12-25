@@ -104,6 +104,7 @@ class WatchSession(
 
     /** Arrived before the notifications could be read. */
     private val waiting = mutableListOf<WatchEvent.Dismiss>()
+    private var syncFailed = false
 
     private var sentReplies = emptyList<String>()
     private var sentOffset = 0
@@ -172,7 +173,9 @@ class WatchSession(
 
     private fun sync() {
         /* An empty sync would delete everything on the watch */
-        val list = phone.notifications() ?: return
+        val list = phone.notifications()
+        syncFailed = list == null
+        if (list == null) return
         waiting.toList().also { waiting.clear() }.forEach(::dismiss)
         val quiet = phone.isQuiet()
         val present = list.map { it.id }.toSet()
@@ -207,8 +210,10 @@ class WatchSession(
             return
         }
         val current = list.find { it.id == id }
-        val seen = event.revision ?: shown[id]?.revision
-        shown.remove(id)
+        val held = shown[id]
+        val seen = event.revision ?: held?.revision
+        /* The watch may hold a newer text already, which is not what was deleted */
+        if (held?.revision == seen) shown.remove(id)
         if (current == null) return
         /* It changed while the watch was away: the user deleted the old text and
          * has not read the new one, so it stays and comes back with the sync.
@@ -216,6 +221,9 @@ class WatchSession(
         if (seen != null && seen != current.revision) return
         dismissed[id] = current.revision
         saveDismissed()
+        shown.remove(id)
+        /* The same one is on its way in a sync, and would come back to the watch */
+        if (ready && held?.arrived == false) sendRemoval(id)
         if (event.onPhone) phone.dismiss(id)
     }
 
@@ -230,10 +238,11 @@ class WatchSession(
     fun notificationRemoved(id: Int) {
         if (dismissed.remove(id) != null) saveDismissed()
         missed.remove(id)
-        if (shown.remove(id) != null && ready) {
-            send(MessageBuilder(Protocol.Cmd.REMOVE).int(Protocol.Tag.ID, id, 4).build())
-        }
+        if (shown.remove(id) != null && ready) sendRemoval(id)
     }
+
+    private fun sendRemoval(id: Int) =
+        send(MessageBuilder(Protocol.Cmd.REMOVE).int(Protocol.Tag.ID, id, 4).build())
 
     /** Settings changed, so the list may be different now. */
     fun refresh() {
@@ -304,10 +313,10 @@ class WatchSession(
     }
 
     private fun sendCall() {
-        /* Silenced or declined on the watch: it must not pop up there again */
-        if (call == sentCall || call?.id in handledCalls) return
+        /* Handled on the watch: it closed there, and must not pop up again */
+        val call = call?.takeIf { it.id !in handledCalls }
+        if (call == sentCall || (call == null && sentCall?.id in handledCalls)) return
         sentCall = call
-        val call = call
         val msg = MessageBuilder(Protocol.Cmd.CALL).flag(Protocol.Tag.ON, call != null)
         if (call != null) {
             msg.int(Protocol.Tag.ID, call.id, 4)
@@ -348,6 +357,7 @@ class WatchSession(
 
     /** Called every minute: summer time starts without any broadcast, and the watch drifts. */
     fun minuteTick() {
+        if (syncFailed) refresh()
         val late = phone.epochSeconds() - sentTime >= TIME_RESEND_SECONDS
         if (late || phone.utcOffsetMinutes() != sentOffset) sendTime()
     }

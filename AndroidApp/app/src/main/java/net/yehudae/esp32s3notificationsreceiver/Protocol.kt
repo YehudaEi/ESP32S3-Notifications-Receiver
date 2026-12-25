@@ -159,8 +159,7 @@ enum class Category { OTHER, MESSAGE, EMAIL, SOCIAL, CALENDAR, CALL, ALARM }
 
 sealed interface WatchEvent {
     data class Hello(val version: Int, val battery: Int?) : WatchEvent
-    /** [revision] is what the user saw when deleting. */
-    /** Without [onPhone] it only leaves the watch. */
+    /** [revision] is what the user saw when deleting. Without [onPhone] it only leaves the watch. */
     data class Dismiss(val id: Int, val revision: Int?, val onPhone: Boolean = true) : WatchEvent
     data object DismissAll : WatchEvent
     data object HideAll : WatchEvent
