@@ -160,7 +160,7 @@ void ui_go(enum ui_page page)
 
 static void screen_wake(void)
 {
-	lv_display_trigger_activity(NULL);
+	lv_display_trigger_activity(lv_display_get_default());
 	if (screen_on) {
 		return;
 	}
@@ -187,7 +187,7 @@ static void check_timeout(void)
 	    k_uptime_get() < keep_on_until) {
 		return;
 	}
-	if (lv_display_get_inactive_time(NULL) > timeout_ms) {
+	if (lv_display_get_inactive_time(lv_display_get_default()) > timeout_ms) {
 		screen_sleep();
 	}
 }
@@ -202,6 +202,8 @@ static void on_input(struct input_event *evt, void *user_data)
 	}
 }
 INPUT_CALLBACK_DEFINE(NULL, on_input, NULL);
+BUILD_ASSERT(CONFIG_INPUT_THREAD_PRIORITY < CONFIG_MAIN_THREAD_PRIORITY,
+	     "touches are lost while the screen is drawn");
 
 /* ---- Events ------------------------------------------------------------ */
 
@@ -294,9 +296,10 @@ static void on_second(lv_timer_t *timer)
 
 void ui_init(void)
 {
-	lv_theme_t *theme = lv_theme_default_init(NULL, C_ACCENT, C_YELLOW, true, &font_small);
+	lv_display_t *display = lv_display_get_default();
+	lv_theme_t *theme = lv_theme_default_init(display, C_ACCENT, C_YELLOW, true, &font_small);
 
-	lv_display_set_theme(NULL, theme);
+	lv_display_set_theme(display, theme);
 
 	pages[PAGE_FACE] = ui_face_create();
 	pages[PAGE_NOTIFS] = ui_notifs_create();
