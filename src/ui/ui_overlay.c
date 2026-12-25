@@ -240,6 +240,7 @@ static void create_toast(void)
 	lv_obj_set_style_bg_color(toast, lv_color_hex(0x3a3f47), 0);
 	lv_obj_set_style_bg_opa(toast, LV_OPA_COVER, 0);
 	lv_obj_set_clickable(toast, true);
+	lv_obj_set_ext_click_area(toast, 10);
 	lv_obj_add_event_cb(toast, on_toast_tap, LV_EVENT_CLICKED, NULL);
 	lv_obj_set_gesture_bubble(toast, false);
 	lv_obj_add_event_cb(toast, on_toast_gesture, LV_EVENT_GESTURE, NULL);
