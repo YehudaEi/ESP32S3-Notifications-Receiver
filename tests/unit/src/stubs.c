@@ -14,6 +14,7 @@ uint8_t sent[32][20];
 size_t sent_len[32];
 int sent_count;
 int transport_error;
+void (*on_sent)(void);
 bool transport_loses;
 uint32_t last_sent_token;
 int sent_room;
@@ -36,6 +37,9 @@ int transport_send(const uint8_t *data, size_t len, uint32_t token)
 	if (token != 0 && !transport_loses) {
 		link_delivered(token);
 	}
+	if (on_sent != NULL) {
+		on_sent();
+	}
 	return 0;
 }
 
@@ -55,6 +59,7 @@ void stubs_reset(void)
 	transport_error = 0;
 	transport_loses = false;
 	sent_room = INT_MAX;
+	on_sent = NULL;
 	posted = 0;
 }
 

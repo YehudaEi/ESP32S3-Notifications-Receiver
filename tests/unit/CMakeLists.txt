@@ -14,6 +14,7 @@ target_sources(app PRIVATE
   ${APP}/battery/battery_curve.c
   ${APP}/bluetooth/signal.c
   ${APP}/link/link.c
+  ${APP}/notifications/icons.c
   ${APP}/notifications/notifications.c
   ${APP}/protocol/protocol.c
   ${APP}/text/bidi.c

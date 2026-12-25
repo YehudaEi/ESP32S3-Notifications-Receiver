@@ -26,7 +26,7 @@ class NotificationListener : NotificationListenerService() {
     override fun onCreate() {
         super.onCreate()
         settings = AppSettings(this)
-        reader = NotificationReader(this, settings)
+        reader = NotificationReader(this, settings, WatchController.icons)
     }
 
     override fun onListenerConnected() {

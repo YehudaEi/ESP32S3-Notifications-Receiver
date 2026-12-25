@@ -66,6 +66,7 @@ void link_hide(uint32_t id, uint32_t revision); /* it stays on the phone */
 int link_dismiss_all(void);
 int link_hide_all(void);
 int link_find_phone(bool on);
+void link_need_icon(uint32_t icon); /* UI_EVT_NOTIFS when it is here. May be repeated */
 int link_media_key(enum media_key key);
 /* These two also report the end with UI_EVT_ANSWER_SENT or UI_EVT_ANSWER_LOST */
 int link_action(uint32_t id, uint8_t action);

@@ -56,6 +56,8 @@ object WatchController : Phone, WatchConnection.Listener {
 
     lateinit var settings: AppSettings
         private set
+    lateinit var icons: AppIcons
+        private set
     private lateinit var app: Application
     private lateinit var media: MediaMonitor
     private lateinit var ringer: PhoneRinger
@@ -78,6 +80,7 @@ object WatchController : Phone, WatchConnection.Listener {
     fun init(application: Application) {
         app = application
         settings = AppSettings(app)
+        icons = AppIcons(app)
         ringer = PhoneRinger(app) {
             _state.update { it.copy(ringing = ringer.ringing) }
             session.statusChanged()
@@ -269,6 +272,7 @@ object WatchController : Phone, WatchConnection.Listener {
             app = app.getString(R.string.app_name),
             title = app.getString(R.string.test_title),
             text = app.getString(R.string.test_text),
+            icon = icons.id(app.packageName),
         )
     )
 
@@ -279,6 +283,7 @@ object WatchController : Phone, WatchConnection.Listener {
     override fun media() = media.current()
     override fun volume() = media.volumePercent()
     override fun cannedReplies() = settings.replies
+    override fun icon(id: Int) = icons.pixels(id)
     override fun epochSeconds() = (System.currentTimeMillis() / 1000).toInt()
     override fun elapsedMs() = SystemClock.elapsedRealtime()
     override fun utcOffsetMinutes() =

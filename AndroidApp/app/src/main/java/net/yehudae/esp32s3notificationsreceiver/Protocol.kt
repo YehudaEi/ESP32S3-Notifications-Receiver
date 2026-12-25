@@ -25,6 +25,7 @@ object Protocol {
         const val MEDIA = 0x09
         const val CALL = 0x0a
         const val REPLIES = 0x0b
+        const val ICON = 0x0c
     }
 
     object Evt {
@@ -39,6 +40,7 @@ object Protocol {
         const val CALL_ACTION = 0x89
         const val HIDE = 0x8a
         const val HIDE_ALL = 0x8b
+        const val ICON = 0x8c
     }
 
     object Tag {
@@ -66,6 +68,8 @@ object Protocol {
         const val POSITION = 22
         const val DURATION = 23
         const val SPEED = 24
+        const val ICON = 25
+        const val PIXELS = 26
     }
 
     const val FLAG_PRIORITY = 1
@@ -112,6 +116,7 @@ object Protocol {
             Evt.HIDE -> WatchEvent.Dismiss(id ?: return null, fields[Tag.REVISION], onPhone = false)
             Evt.HIDE_ALL -> WatchEvent.HideAll
             Evt.WATCH_FOUND -> WatchEvent.WatchFound
+            Evt.ICON -> WatchEvent.Icon(fields[Tag.ICON] ?: return null)
             Evt.FIND_PHONE -> WatchEvent.FindPhone(fields[Tag.ON] == 1)
             Evt.MEDIA_KEY -> WatchEvent.Media(MediaKey.entries.getOrNull(key ?: -1) ?: return null)
             Evt.ACTION -> WatchEvent.Action(id ?: return null, index ?: return null)
@@ -165,6 +170,8 @@ sealed interface WatchEvent {
     data object HideAll : WatchEvent
     data object WatchFound : WatchEvent
     data class FindPhone(val on: Boolean) : WatchEvent
+    /** Shows a notification whose [icon] it does not have. */
+    data class Icon(val icon: Int) : WatchEvent
     data class Media(val key: MediaKey) : WatchEvent
     data class Action(val id: Int, val index: Int) : WatchEvent
     data class Reply(val id: Int, val index: Int, val reply: Int) : WatchEvent

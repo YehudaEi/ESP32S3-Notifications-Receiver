@@ -26,6 +26,7 @@ class WatchSessionTest {
         override fun elapsedMs() = elapsed
         override fun volume() = volume
         override fun cannedReplies() = listOf("yes", "", "no")
+        override fun icon(id: Int) = ByteArray(800) { 9 }.takeIf { id == 0x11223344 }
         override fun epochSeconds() = now
         override fun utcOffsetMinutes() = offset
         override var removedOnWatch = emptyMap<Int, Int>()
@@ -219,6 +220,19 @@ class WatchSessionTest {
         session.callEnded(7)
         session.callChanged(first)
         assertEquals("a new call with the same id", 2, shown())
+    }
+
+    @Test
+    fun theIconIsSentWhenTheWatchAsks() {
+        connect()
+        session.notificationPosted(n(1).copy(icon = 0x11223344))
+        assertEquals("not by itself", listOf(Protocol.Cmd.NOTIFY), commands())
+        sent.clear()
+        session.onEvent(Protocol.parseEvent(byteArrayOf(-64, -116, 25, 4, 0, 0x44, 0x33, 0x22, 0x11))!!)
+        val head = byteArrayOf(0x0c, 25, 4, 0, 0x44, 0x33, 0x22, 0x11, 26, 0x20, 3)
+        assertTrue(sent.single().contentEquals(head + ByteArray(800) { 9 }))
+        session.onEvent(WatchEvent.Icon(5)) // of an app that is gone
+        assertEquals(1, sent.size)
     }
 
     @Test

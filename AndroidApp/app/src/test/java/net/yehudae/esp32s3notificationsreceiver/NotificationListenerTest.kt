@@ -9,12 +9,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
+import android.graphics.drawable.ColorDrawable
 import android.os.Process
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.text.SpannableString
 import android.text.style.StyleSpan
 import androidx.test.core.app.ApplicationProvider
+import java.util.zip.CRC32
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -28,6 +30,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowNotificationListenerService
@@ -37,7 +40,8 @@ import org.robolectric.shadows.ShadowNotificationListenerService
 class NotificationListenerTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private val settings = AppSettings(app)
-    private val reader = NotificationReader(app, settings)
+    private val icons = AppIcons(app)
+    private val reader = NotificationReader(app, settings, icons)
 
     @Before
     fun clean() {
@@ -78,6 +82,32 @@ class NotificationListenerTest {
         assertEquals("שלום עולם", n.text)
         assertEquals("Title", n.title)
         assertEquals(5, n.timeSeconds)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // the default one ignores opacity
+    fun theIconIsOfTheAppAndAsTheWatchDrawsIt() {
+        fun install(pkg: String, color: Int) {
+            shadowOf(app.packageManager).apply {
+                installPackage(PackageInfo().apply {
+                    packageName = pkg
+                    applicationInfo = ApplicationInfo().apply { packageName = pkg }
+                })
+                setApplicationIcon(pkg, ColorDrawable(color))
+            }
+        }
+        install("com.red", 0xffff0000.toInt())
+        install("com.half", 0x80ffffff.toInt())
+        val id = reader.read(sbn(builder().build(), pkg = "com.red"), silent = false)!!.icon!!
+        val red = icons.pixels(id)!!
+        assertEquals(800, red.size) // PIXELS in docs/protocol.md
+        assertEquals(listOf(0x00, 0xf8), red.take(2).map { it.toInt() and 0xff })
+        assertEquals(CRC32().apply { update(red) }.value.toInt(), id)
+
+        val half = icons.id("com.half")!!
+        assertNotEquals(id, half)
+        assertEquals("on black, not on white", 0x84, icons.pixels(half)!![1].toInt() and 0xff)
+        assertNull(icons.id("com.gone"))
     }
 
     @Test

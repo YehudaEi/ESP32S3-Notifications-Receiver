@@ -24,6 +24,7 @@ target_sources(app PRIVATE
   src/display/display.c
   src/link/link.c
   src/motion/motion.c
+  src/notifications/icons.c
   src/notifications/notifications.c
   src/protocol/protocol.c
   src/settings/app_settings.c

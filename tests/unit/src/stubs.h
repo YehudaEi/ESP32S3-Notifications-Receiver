@@ -15,6 +15,7 @@ extern int transport_error;
 extern bool transport_loses; /* accepted, and the link breaks before it arrives */
 extern uint32_t last_sent_token;
 extern int sent_room; /* how many more events can be sent before the buffers run out */
+extern void (*on_sent)(void); /* the phone answers before the sender goes on */
 extern uint32_t posted;
 
 void stubs_reset(void);

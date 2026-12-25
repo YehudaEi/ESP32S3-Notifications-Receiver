@@ -10,7 +10,9 @@ import androidx.core.app.NotificationCompat
 import java.util.Objects
 
 /** Turns Android notifications into what the watch shows. */
-class NotificationReader(private val context: Context, private val settings: AppSettings) {
+class NotificationReader(
+    private val context: Context, private val settings: AppSettings, private val icons: AppIcons,
+) {
 
     fun id(sbn: StatusBarNotification) = sbn.key.hashCode()
 
@@ -52,6 +54,7 @@ class NotificationReader(private val context: Context, private val settings: App
             silent = silent || content.ownLast,
             alertOnce = n.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0,
             revision = Objects.hash(app, title, text, content.time),
+            icon = icons.id(sbn.packageName),
         )
     }
 

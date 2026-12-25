@@ -17,6 +17,7 @@
 
 #include "bluetooth/bluetooth.h"
 #include "link/link.h"
+#include "notifications/icons.h"
 #include "notifications/notifications.h"
 #include "ui/ui_events.h"
 
@@ -25,13 +26,16 @@ LOG_MODULE_REGISTER(sim, LOG_LEVEL_INF);
 #define FRAME 20
 #define DEMO_EPOCH 1798034580U /* a fixed moment, so screenshots are comparable */
 
+static K_MUTEX_DEFINE(phone_lock); /* from begin() to finish() */
 static uint8_t msg[PROTO_MAX_MESSAGE];
 static size_t msg_len;
 static uint32_t next_id = 1000;
 static bool link_up = true;
+static atomic_t icon_wanted;
 
 static void begin(enum proto_cmd cmd)
 {
+	k_mutex_lock(&phone_lock, K_FOREVER);
 	msg[0] = cmd;
 	msg_len = 1;
 }
@@ -89,7 +93,35 @@ static void finish(void)
 		memcpy(&frame[1], &msg[off], n);
 		link_receive(frame, n + 1);
 	}
+	k_mutex_unlock(&phone_lock);
 }
+
+/* What the phone would draw for an app, or 0. As if some have no icon. */
+static uint32_t icon_of(const char *app)
+{
+	return strcmp(app, "WhatsApp") == 0 ? 0x25d366 : strcmp(app, "Gmail") == 0 ? 0xea4335 : 0;
+}
+
+/* A disc in the color that the id is, with a white one inside */
+static void send_icon(struct k_work *work)
+{
+	static uint8_t pixels[ICON_BYTES];
+	uint32_t id = atomic_get(&icon_wanted);
+	uint16_t color = (id >> 19 & 0x1f) << 11 | (id >> 10 & 0x3f) << 5 | (id >> 3 & 0x1f);
+
+	for (int i = 0; i < ICON_SIZE * ICON_SIZE; i++) {
+		int x = 2 * (i % ICON_SIZE) + 1 - ICON_SIZE;
+		int y = 2 * (i / ICON_SIZE) + 1 - ICON_SIZE;
+		int d = x * x + y * y;
+
+		sys_put_le16(d < 64 ? 0xffff : d < ICON_SIZE * ICON_SIZE ? color : 0, &pixels[2 * i]);
+	}
+	begin(CMD_ICON);
+	add_u32(TAG_ICON, id);
+	add(TAG_PIXELS, pixels, sizeof(pixels));
+	finish();
+}
+static K_WORK_DEFINE(icon_work, send_icon);
 
 static void notify(uint32_t id, uint32_t when, uint8_t category, uint8_t flags, const char *app,
 		   const char *title, const char *text, bool reply)
@@ -99,6 +131,7 @@ static void notify(uint32_t id, uint32_t when, uint8_t category, uint8_t flags, 
 	add_u32(TAG_TIME, when);
 	add_u8(TAG_CATEGORY, category);
 	add_u8(TAG_FLAGS, flags);
+	add_u32(TAG_ICON, icon_of(app));
 	add_str(TAG_APP, app);
 	add_str(TAG_TITLE, title);
 	add_str(TAG_TEXT, text);
@@ -342,6 +375,10 @@ int transport_send(const uint8_t *data, size_t len, uint32_t token)
 		return -ENOTCONN;
 	}
 	LOG_HEXDUMP_INF(&data[1], len - 1, "event to phone");
+	if (data[1] == EVT_ICON) {
+		atomic_set(&icon_wanted, sys_get_le32(&data[5]));
+		k_work_submit(&icon_work);
+	}
 	if (token != 0) {
 		link_delivered(token);
 	}

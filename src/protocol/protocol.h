@@ -32,6 +32,7 @@ enum proto_cmd {
 	CMD_MEDIA = 0x09,
 	CMD_CALL = 0x0a,
 	CMD_REPLIES = 0x0b,
+	CMD_ICON = 0x0c,
 };
 
 enum proto_evt {
@@ -46,6 +47,7 @@ enum proto_evt {
 	EVT_CALL_ACTION = 0x89,
 	EVT_HIDE = 0x8a,
 	EVT_HIDE_ALL = 0x8b,
+	EVT_ICON = 0x8c,
 };
 
 enum proto_tag {
@@ -73,6 +75,8 @@ enum proto_tag {
 	TAG_POSITION = 22,
 	TAG_DURATION = 23,
 	TAG_SPEED = 24,
+	TAG_ICON = 25,
+	TAG_PIXELS = 26,
 };
 
 /* TAG_FLAGS of CMD_NOTIFY */

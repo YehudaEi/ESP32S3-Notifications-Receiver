@@ -6,12 +6,14 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "notifications/icons.h"
 #include "timekeeping/timekeeping.h"
 #include "ui/ui_internal.h"
 
 #define UNDO_MS 4000
 
-static lv_obj_t *dot;
+static lv_obj_t *dot; /* in the color of the category, while there is no icon */
+static lv_obj_t *icon;
 static lv_obj_t *app;
 static lv_obj_t *meta;
 static lv_obj_t *title;
@@ -44,6 +46,35 @@ static lv_color_t category_color(const struct notification *n)
 	};
 
 	return lv_color_hex(colors[n->category]);
+}
+
+static void show_icon(uint32_t id)
+{
+	static uint8_t pixels[ICON_BYTES] __aligned(4);
+	static const lv_image_dsc_t image = {
+		.header = {
+			.magic = LV_IMAGE_HEADER_MAGIC,
+			.cf = LV_COLOR_FORMAT_RGB565,
+			.w = ICON_SIZE,
+			.h = ICON_SIZE,
+			.stride = ICON_SIZE * 2,
+		},
+		.data_size = ICON_BYTES,
+		.data = pixels,
+	};
+	static uint32_t drawn;
+	bool here = id != 0 && (id == drawn || icons_get(id, pixels));
+
+	if (here && id != drawn) {
+		drawn = id;
+		lv_image_set_src(icon, &image);
+		lv_obj_invalidate(icon);
+	}
+	ui_set_visible(icon, here);
+	ui_set_visible(dot, !here);
+	if (id != 0 && !here) {
+		link_need_icon(id);
+	}
 }
 
 static void format_time(uint32_t when, char *out, size_t size)
@@ -83,6 +114,7 @@ static void show_index(int index)
 
 	shown = n;
 	lv_obj_set_style_bg_color(dot, category_color(&n), 0);
+	show_icon(n.icon);
 	ui_set_phone_text(app, n.app);
 	ui_set_phone_text(title, n.title);
 	ui_set_phone_text(body, n.text);
@@ -425,6 +457,7 @@ lv_obj_t *ui_notifs_create(void)
 	lv_obj_set_size(dot, 10, 10);
 	lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
 	lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
+	icon = lv_image_create(header);
 	app = ui_label(header, &font_small, C_TEXT);
 	lv_obj_set_style_max_width(app, 120, 0);
 	lv_obj_set_height(app, 18);

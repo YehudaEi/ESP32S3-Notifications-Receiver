@@ -19,6 +19,8 @@ data class WatchNotification(
     val alertOnce: Boolean = false,
     /** Changes with the content on the phone, also when that is hidden or cut here. */
     val revision: Int = Objects.hash(app, title, text),
+    /** Of the app, for [Phone.icon]. */
+    val icon: Int? = null,
 )
 
 data class CallInfo(val id: Int, val name: String, val app: String)
@@ -57,6 +59,8 @@ interface Phone {
     /** Of whatever plays, in percent. Null when it cannot be read. */
     fun volume(): Int?
     fun cannedReplies(): List<String>
+    /** The pixels of [WatchNotification.icon]. */
+    fun icon(id: Int): ByteArray?
     fun epochSeconds(): Int
     /** Goes on evenly, also while the phone sleeps. */
     fun elapsedMs(): Long
@@ -127,6 +131,7 @@ class WatchSession(
             is WatchEvent.DismissAll -> dismissAll(onPhone = true)
             is WatchEvent.HideAll -> dismissAll(onPhone = false)
             is WatchEvent.WatchFound -> phone.watchFound()
+            is WatchEvent.Icon -> sendIcon(event.icon)
             is WatchEvent.FindPhone -> {
                 /* Always answered: when it cannot ring, the watch has to know */
                 sentStatus = null
@@ -150,6 +155,14 @@ class WatchSession(
     /** The index of an action means something only in the list that the watch was sent. */
     private fun hasSameActions(id: Int) = shown[id].let { sent ->
         sent != null && sent.actions == phone.notifications()?.find { it.id == id }?.actions
+    }
+
+    private fun sendIcon(id: Int) {
+        val pixels = phone.icon(id) ?: return
+        send(
+            MessageBuilder(Protocol.Cmd.ICON).int(Protocol.Tag.ICON, id, 4)
+                .bytes(Protocol.Tag.PIXELS, pixels).build()
+        )
     }
 
     private fun send(message: ByteArray) = sendTracked(message) {}
@@ -381,6 +394,7 @@ class WatchSession(
                 .int(Protocol.Tag.REVISION, n.revision, 4)
                 .u8(Protocol.Tag.CATEGORY, n.category.ordinal)
                 .u8(Protocol.Tag.FLAGS, flags)
+                .apply { n.icon?.let { int(Protocol.Tag.ICON, it, 4) } }
                 .text(Protocol.Tag.APP, n.app, Protocol.MAX_APP)
                 .text(Protocol.Tag.TITLE, n.title, Protocol.MAX_TITLE)
                 .text(Protocol.Tag.TEXT, n.text, Protocol.MAX_TEXT)

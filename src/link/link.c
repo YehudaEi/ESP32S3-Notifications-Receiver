@@ -7,6 +7,7 @@
 #include <zephyr/sys/util.h>
 
 #include "battery/battery.h"
+#include "notifications/icons.h"
 #include "notifications/notifications.h"
 #include "timekeeping/timekeeping.h"
 #include "ui/ui_events.h"
@@ -30,6 +31,7 @@ static struct phone_state state;
 static struct dismissal pending_dismiss[PENDING_DISMISS_MAX];
 static int pending_dismiss_count;
 static uint32_t last_token;
+static uint32_t icon_asked;   /* the last one, so that a redraw does not ask again */
 static uint32_t answer_token; /* a reply or an action that is on its way */
 
 /* ---- Outgoing ---------------------------------------------------------- */
@@ -249,6 +251,27 @@ int link_find_phone(bool on)
 	return err;
 }
 
+void link_need_icon(uint32_t icon)
+{
+	struct proto_event evt;
+	bool asked;
+
+	k_mutex_lock(&lock, K_FOREVER);
+	asked = icon_asked == icon;
+	icon_asked = icon; /* before it is sent: the answer may come at once */
+	k_mutex_unlock(&lock);
+	if (asked) {
+		return;
+	}
+	proto_event_init(&evt, EVT_ICON);
+	proto_event_add(&evt, TAG_ICON, icon, 4);
+	if (send(&evt) != 0) {
+		k_mutex_lock(&lock, K_FOREVER);
+		icon_asked = 0;
+		k_mutex_unlock(&lock);
+	}
+}
+
 int link_media_key(enum media_key key)
 {
 	struct proto_event evt;
@@ -360,6 +383,7 @@ int link_set_ready(bool ready)
 	state.ready = ready;
 	if (!ready) {
 		forget_live_state();
+		icon_asked = 0;
 		answer_lost = answer_token != 0;
 		answer_token = 0;
 		for (int i = 0; i < pending_dismiss_count; i++) {
@@ -386,6 +410,7 @@ int link_set_ready(bool ready)
 void link_forget(void)
 {
 	notif_store_clear();
+	icons_clear();
 
 	k_mutex_lock(&lock, K_FOREVER);
 	pending_dismiss_count = 0;
@@ -432,6 +457,9 @@ static int on_notify(struct proto_iter *it)
 			n->silent = flags & NOTIFY_FLAG_SILENT;
 			break;
 		}
+		case TAG_ICON:
+			n->icon = proto_tlv_uint(&tlv, 4, 0);
+			break;
 		case TAG_APP:
 			COPY(n->app, &tlv);
 			break;
@@ -636,6 +664,37 @@ static int on_remove(struct proto_iter *it)
 	return ret;
 }
 
+static int on_icon(struct proto_iter *it)
+{
+	const uint8_t *pixels = NULL;
+	struct proto_tlv tlv;
+	uint32_t icon = 0;
+	int ret;
+
+	while ((ret = proto_iter_next(it, &tlv)) > 0) {
+		if (tlv.tag == TAG_ICON) {
+			icon = proto_tlv_uint(&tlv, 4, 0);
+		} else if (tlv.tag == TAG_PIXELS && tlv.len == ICON_BYTES) {
+			pixels = tlv.value;
+		}
+	}
+	if (ret < 0) {
+		return ret;
+	}
+	if (icon == 0 || pixels == NULL) {
+		return -EINVAL;
+	}
+	icons_put(icon, pixels);
+	/* Once it is dropped for others it may be asked for again */
+	k_mutex_lock(&lock, K_FOREVER);
+	if (icon_asked == icon) {
+		icon_asked = 0;
+	}
+	k_mutex_unlock(&lock);
+	ui_post(UI_EVT_NOTIFS);
+	return 0;
+}
+
 int link_receive(const uint8_t *frame, size_t len)
 {
 	struct proto_iter it;
@@ -655,6 +714,9 @@ int link_receive(const uint8_t *frame, size_t len)
 	switch (cmd) {
 	case CMD_NOTIFY:
 		ret = on_notify(&it);
+		break;
+	case CMD_ICON:
+		ret = on_icon(&it);
 		break;
 	case CMD_REMOVE:
 		ret = on_remove(&it);
