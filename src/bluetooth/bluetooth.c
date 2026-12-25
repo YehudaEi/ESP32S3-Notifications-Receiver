@@ -68,10 +68,16 @@ static K_WORK_DELAYABLE_DEFINE(signal_work, signal_handler);
 static K_THREAD_STACK_DEFINE(send_stack, 2048);
 static struct k_work_q send_queue;
 
-/* One buffer less than there are, for what the stack itself has to answer */
-#define SEND_CREDITS (CONFIG_BT_ATT_TX_COUNT - 1)
+/* What the phone has not confirmed yet. One less than the buffers there are, for what
+ * the stack itself has to answer.
+ */
+struct sending {
+	struct bt_gatt_indicate_params params; /* first: on_send_end() gets only this */
+	uint32_t token;
+};
 #define SEND_WAIT K_SECONDS(5)
-static K_SEM_DEFINE(send_credits, SEND_CREDITS, SEND_CREDITS);
+K_MEM_SLAB_DEFINE_STATIC(send_slab, sizeof(struct sending), CONFIG_BT_ATT_TX_COUNT - 1,
+			 __alignof__(struct sending));
 
 static void set_state(enum bt_state s)
 {
@@ -148,7 +154,7 @@ static void ready_handler(struct k_work *work)
  */
 static ssize_t on_ccc_write(struct bt_conn *conn, const struct bt_gatt_attr *attr, uint16_t value)
 {
-	if (value == BT_GATT_CCC_NOTIFY) {
+	if (value == BT_GATT_CCC_INDICATE) {
 		k_work_reschedule_for_queue(&send_queue, &ready_work, K_NO_WAIT);
 	}
 	return sizeof(value);
@@ -156,7 +162,7 @@ static ssize_t on_ccc_write(struct bt_conn *conn, const struct bt_gatt_attr *att
 
 static void on_ccc_changed(const struct bt_gatt_attr *attr, uint16_t value)
 {
-	if (value != BT_GATT_CCC_NOTIFY && bluetooth_state() == BT_STATE_READY) {
+	if (value != BT_GATT_CCC_INDICATE && bluetooth_state() == BT_STATE_READY) {
 		set_state(BT_STATE_CONNECTED);
 		link_set_ready(false);
 	}
@@ -166,46 +172,55 @@ BT_GATT_SERVICE_DEFINE(notify_svc,
 	BT_GATT_PRIMARY_SERVICE(&uuid_service),
 	BT_GATT_CHARACTERISTIC(&uuid_rx.uuid, BT_GATT_CHRC_WRITE, BT_GATT_PERM_WRITE_AUTHEN,
 			       NULL, on_write, NULL),
-	BT_GATT_CHARACTERISTIC(&uuid_tx.uuid, BT_GATT_CHRC_NOTIFY, BT_GATT_PERM_READ_AUTHEN,
+	BT_GATT_CHARACTERISTIC(&uuid_tx.uuid, BT_GATT_CHRC_INDICATE, BT_GATT_PERM_READ_AUTHEN,
 			       NULL, NULL, NULL),
 	BT_GATT_CCC_WITH_WRITE_CB(on_ccc_changed, on_ccc_write,
 				  BT_GATT_PERM_READ | BT_GATT_PERM_WRITE_AUTHEN),
 );
 
-static void on_sent(struct bt_conn *conn, void *user_data)
+/* The phone confirmed it, or the link was lost first and there is an error */
+static void on_confirmed(struct bt_conn *conn, struct bt_gatt_indicate_params *params, uint8_t err)
 {
-	uint32_t token = (uint32_t)(uintptr_t)user_data;
+	uint32_t token = CONTAINER_OF(params, struct sending, params)->token;
 
-	if (token != 0) {
+	if (err == 0 && token != 0) {
 		link_delivered(token);
 	}
-	k_sem_give(&send_credits);
+}
+
+static void on_send_end(struct bt_gatt_indicate_params *params)
+{
+	k_mem_slab_free(&send_slab, CONTAINER_OF(params, struct sending, params));
 }
 
 int transport_send(const uint8_t *data, size_t len, uint32_t token)
 {
 	bool may_wait = k_current_get() == k_work_queue_thread_get(&send_queue);
-	struct bt_gatt_notify_params params = {
-		.uuid = &uuid_tx.uuid,
-		.attr = notify_svc.attrs,
-		.data = data,
-		.len = len,
-		.func = on_sent,
-		.user_data = (void *)(uintptr_t)token,
-	};
 	struct bt_conn *conn = get_conn();
+	struct sending *s;
 	int err;
 
 	if (conn == NULL) {
 		return -ENOTCONN;
 	}
-	if (k_sem_take(&send_credits, may_wait ? SEND_WAIT : K_NO_WAIT) != 0) {
+	if (k_mem_slab_alloc(&send_slab, (void **)&s, may_wait ? SEND_WAIT : K_NO_WAIT) != 0) {
 		bt_conn_unref(conn);
 		return -ENOBUFS;
 	}
-	err = bt_gatt_notify_cb(conn, &params);
+	*s = (struct sending){
+		.params = {
+			.uuid = &uuid_tx.uuid,
+			.attr = notify_svc.attrs,
+			.data = data, /* copied before it returns */
+			.len = len,
+			.func = on_confirmed,
+			.destroy = on_send_end,
+		},
+		.token = token,
+	};
+	err = bt_gatt_indicate(conn, &s->params);
 	if (err) {
-		k_sem_give(&send_credits);
+		k_mem_slab_free(&send_slab, s);
 	}
 	bt_conn_unref(conn);
 	return err;
@@ -343,11 +358,6 @@ static void on_connected(struct bt_conn *conn, uint8_t err)
 		LOG_WRN("Connection failed (0x%02x)", err);
 		atomic_set(&connection_ended, true);
 		return; /* recycled() restarts advertising */
-	}
-
-	/* What was cut off by the last disconnection never reports back */
-	for (int i = 0; i < SEND_CREDITS; i++) {
-		k_sem_give(&send_credits);
 	}
 
 	k_mutex_lock(&conn_lock, K_FOREVER);

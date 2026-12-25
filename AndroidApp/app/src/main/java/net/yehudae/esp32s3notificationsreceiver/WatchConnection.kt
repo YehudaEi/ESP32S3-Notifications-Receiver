@@ -135,18 +135,18 @@ class WatchConnection(
             }
         }
 
-    private fun subscribe(c: BluetoothGattCharacteristic, critical: Boolean) {
+    private fun subscribe(c: BluetoothGattCharacteristic, value: ByteArray, critical: Boolean) {
         enqueue(Kind.SUBSCRIBE, critical) { g ->
             val ccc = c.getDescriptor(CCC)
             if (ccc == null || !g.setCharacteristicNotification(c, true)) {
                 false
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                g.writeDescriptor(ccc, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) ==
+                g.writeDescriptor(ccc, value) ==
                     BluetoothStatusCodes.SUCCESS
             } else {
                 @Suppress("DEPRECATION")
                 run {
-                    ccc.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                    ccc.value = value
                     g.writeDescriptor(ccc)
                 }
             }
@@ -193,9 +193,10 @@ class WatchConnection(
              * subscription is what makes the watch say hello.
              */
             g.getService(BATTERY_SERVICE)?.getCharacteristic(BATTERY_LEVEL)?.let {
-                subscribe(it, critical = false)
+                subscribe(it, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE, critical = false)
             }
-            subscribe(tx, critical = true)
+            /* Android confirms each one by itself, and so the watch knows what arrived */
+            subscribe(tx, BluetoothGattDescriptor.ENABLE_INDICATION_VALUE, critical = true)
             queue.done(Kind.DISCOVER, success = true)
         }
 

@@ -35,12 +35,22 @@ run_alone() {
   for pid in "${pids[@]}"; do wait "$pid" || rc=1; done
   return $rc
 }
+run_lost() {
+  local id="${sim}_lost" pids=() rc=0
+  "$build/watch/zephyr/zephyr.exe" -s="$id" -d=0 -testid=watch_lost -RealEncryption=1 & pids+=($!)
+  "$build/phone/zephyr/zephyr.exe" -s="$id" -d=1 -testid=phone_lost -RealEncryption=1 & pids+=($!)
+  ./bs_2G4_phy_v1 -s="$id" -D=2 -sim_length=40e6 >/dev/null & pids+=($!)
+  for pid in "${pids[@]}"; do wait "$pid" || rc=1; done
+  return $rc
+}
 rc=0
 run watch 60 & near=$!
 run watch_far 92 & far=$!
 run_alone & alone=$!
+run_lost & lost=$!
 wait $near || rc=1
 wait $far || rc=1
 wait $alone || rc=1
+wait $lost || rc=1
 [ $rc = 0 ] && echo "BSIM PASSED" || echo "BSIM FAILED"
 exit $rc

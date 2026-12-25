@@ -212,13 +212,13 @@ static int write(uint16_t handle, const void *data, size_t len)
 static void subscribe(void)
 {
 	static struct bt_gatt_subscribe_params params;
-	static const uint8_t on[] = {1, 0};
+	static const uint8_t on[] = {2, 0};
 
 	params = (struct bt_gatt_subscribe_params){
 		.notify = on_notify,
 		.value_handle = tx_handle,
 		.ccc_handle = tx_handle + 1,
-		.value = BT_GATT_CCC_NOTIFY,
+		.value = BT_GATT_CCC_INDICATE,
 	};
 	atomic_set_bit(params.flags, BT_GATT_SUBSCRIBE_FLAG_NO_RESUB);
 	bt_gatt_resubscribe(BT_ID_DEFAULT, bt_conn_get_dst(conn), &params);
@@ -352,6 +352,31 @@ static void test_phone(void)
 	TEST_PASS("phone");
 }
 
+/* Vanishes from the air in the middle of a connection, without a goodbye */
+static void test_phone_lost(void)
+{
+	uint32_t devices[] = {DEV_WATCH};
+	uint32_t channels[] = {0};
+	uint32_t *ids = bs_open_back_channel(DEV_PHONE, devices, channels, 1);
+
+	TEST_ASSERT(ids != NULL);
+	channel = ids[0];
+	init();
+	connect();
+	TEST_ASSERT(bt_conn_set_security(conn, BT_SECURITY_L4) == 0);
+	TAKE(&pair_ok_sem, "pairing");
+	subscribe();
+	expect_event(EVT_HELLO, PROTO_VERSION);
+	expect_event(EVT_REPLY, 1);
+	k_msleep(300); /* the confirmation of it goes out */
+	TEST_PASS("phone_lost");
+	/* The radio needs its interrupts, so from here on it is silent */
+	(void)irq_lock();
+	while (true) {
+		k_busy_wait(USEC_PER_SEC);
+	}
+}
+
 static void test_stranger(void)
 {
 	const uint8_t clear[] = {0xc0, CMD_CLEAR};
@@ -370,6 +395,7 @@ static void test_stranger(void)
 
 static const struct bst_test_instance tests[] = {
 	{.test_id = "phone", .test_main_f = test_phone},
+	{.test_id = "phone_lost", .test_main_f = test_phone_lost},
 	{.test_id = "stranger", .test_main_f = test_stranger},
 	BSTEST_END_MARKER,
 };
