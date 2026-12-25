@@ -291,6 +291,8 @@ static void handle_events(uint32_t bits)
 
 static void on_second(lv_timer_t *timer)
 {
+	/* The clock steps on whole seconds of uptime. A fixed period drifts and skips one. */
+	lv_timer_set_period(timer, MSEC_PER_SEC - k_uptime_get() % MSEC_PER_SEC);
 	ui_face_refresh();
 }
 
