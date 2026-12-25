@@ -125,6 +125,16 @@ static void media(uint8_t volume)
 	finish();
 }
 
+static int cmd_replies(const struct shell *sh, size_t argc, char **argv)
+{
+	begin(CMD_REPLIES);
+	for (size_t i = 1; i < argc; i++) {
+		add_str(TAG_REPLY, argv[i]);
+	}
+	finish();
+	return 0;
+}
+
 static int cmd_volume(const struct shell *sh, size_t argc, char **argv)
 {
 	media(atoi(argv[1]));
@@ -298,6 +308,7 @@ SHELL_STATIC_SUBCMD_SET_CREATE(phone_cmds,
 	SHELL_CMD_ARG(motion, NULL, "The watch moved", cmd_motion, 1, 0),
 	SHELL_CMD_ARG(link, NULL, "<on|off> - off: events fail to send", cmd_link, 2, 0),
 	SHELL_CMD_ARG(call, NULL, "[name] - without a name the call ends", cmd_call, 1, 1),
+	SHELL_CMD_ARG(replies, NULL, "<text>... - the quick replies", cmd_replies, 2, 5),
 	SHELL_CMD_ARG(volume, NULL, "<percent> - changed on the phone", cmd_volume, 2, 0),
 	SHELL_CMD_ARG(find, NULL, "<on|off>", cmd_find, 2, 0),
 	SHELL_CMD_ARG(list, NULL, "What the watch holds", cmd_list, 1, 0),

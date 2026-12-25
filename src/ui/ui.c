@@ -287,6 +287,7 @@ static void handle_events(uint32_t bits)
 	if (bits & (UI_EVT_LINK | UI_EVT_PHONE)) {
 		ui_quick_refresh();
 		ui_media_refresh();
+		ui_notifs_check_replies();
 	}
 	ui_face_refresh();
 }

@@ -104,6 +104,11 @@ static void show_index(int index)
 	}
 }
 
+/* The quick replies in the menu that is open */
+static bool replies_open;
+static int offered_count;
+static char offered[LINK_MAX_REPLIES][sizeof(phone.replies[0])];
+
 /* The user chose what to do with one notification, in the form it had */
 static void check_target(void)
 {
@@ -112,6 +117,24 @@ static void check_target(void)
 	if (has_target && (!notif_store_get(notif_store_index_of(target.id), &now) ||
 			   now.action_count != target.action_count ||
 			   memcmp(now.actions, target.actions, sizeof(now.actions)) != 0)) {
+		has_target = false;
+		ui_menu_close();
+	}
+}
+
+/* Only the place in the list is sent, and after a change it is of another reply */
+void ui_notifs_check_replies(void)
+{
+	bool same = offered_count == phone.reply_count;
+
+	if (!replies_open) {
+		return;
+	}
+	for (int i = 0; same && i < offered_count; i++) {
+		same = strcmp(offered[i], phone.replies[i]) == 0;
+	}
+	if (!same) {
+		replies_open = false;
 		has_target = false;
 		ui_menu_close();
 	}
@@ -247,6 +270,7 @@ void ui_notifs_leave(void)
 	commit_delete();
 	hint_waiting = false;
 	has_target = false;
+	replies_open = false;
 	has_shown = false; /* next time start from the newest */
 	ui_menu_close();
 }
@@ -255,6 +279,7 @@ void ui_notifs_leave(void)
 
 static void on_reply_picked(int index)
 {
+	replies_open = false;
 	int err = link_reply(target.id, picked_action, index);
 
 	has_target = false;
@@ -275,7 +300,10 @@ static void on_action_picked(int index)
 		}
 		for (int i = 0; i < phone.reply_count; i++) {
 			titles[i] = phone.replies[i];
+			strcpy(offered[i], phone.replies[i]);
 		}
+		offered_count = phone.reply_count;
+		replies_open = true;
 		ui_menu_open(titles, phone.reply_count, on_reply_picked);
 		return;
 	}
@@ -291,6 +319,7 @@ static void on_actions(lv_event_t *e)
 
 	target = shown;
 	has_target = true;
+	replies_open = false;
 	for (int i = 0; i < target.action_count; i++) {
 		titles[i] = target.actions[i].title;
 	}
@@ -321,6 +350,7 @@ static void on_delete_long(lv_event_t *e)
 
 	lv_indev_wait_release(lv_indev_active()); /* or it is also a click */
 	has_target = false;
+	replies_open = false;
 	ui_menu_open(choices, ARRAY_SIZE(choices), on_delete_all_picked);
 }
 
