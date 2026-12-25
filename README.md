@@ -7,12 +7,13 @@ and an Android app that feeds it over Bluetooth Low Energy.
 
 ![The watch: clock, notification, quick replies, quick settings, media, call, pairing, find](docs/images/watch.png)
 
-> **Status:** everything above runs and is tested in simulation, the Bluetooth link
-> included. The current version has not been tried on the real board or phone yet.
+> **Status:** used on the real board with an Android 15 phone, and tested in simulation.
+> Not tried on hardware yet: answering real calls, the battery, the limits of the range
+> and a whole day of use.
 
 ## What it does
 
-- **Notifications** open by themselves, in Hebrew, English and emoji. Swipe between
+- **Notifications** open by themselves, in Hebrew, English and emoji in colour. Swipe between
   them, and delete them on the phone too or only from the watch. What you delete on one side disappears from the other,
   also after being out of range. What arrived meanwhile alerts when you are back.
 - **Answers:** quick replies and the notification's own actions, from the watch.
