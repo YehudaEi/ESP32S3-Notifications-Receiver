@@ -735,6 +735,10 @@ int link_receive(const uint8_t *frame, size_t len)
 		break;
 	case CMD_SYNC_END:
 		notif_store_sync_end();
+		/* Before it could read its notifications, the phone had no icons to send */
+		k_mutex_lock(&lock, K_FOREVER);
+		icon_asked = 0;
+		k_mutex_unlock(&lock);
 		ui_post(UI_EVT_NOTIFS);
 		ret = 0;
 		break;

@@ -87,10 +87,11 @@ class NotificationListenerTest {
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE) // the default one ignores opacity
     fun theIconIsOfTheAppAndAsTheWatchDrawsIt() {
-        fun install(pkg: String, color: Int) {
+        fun install(pkg: String, color: Int, updated: Long = 1) {
             shadowOf(app.packageManager).apply {
                 installPackage(PackageInfo().apply {
                     packageName = pkg
+                    lastUpdateTime = updated
                     applicationInfo = ApplicationInfo().apply { packageName = pkg }
                 })
                 setApplicationIcon(pkg, ColorDrawable(color))
@@ -108,6 +109,10 @@ class NotificationListenerTest {
         assertNotEquals(id, half)
         assertEquals("on black, not on white", 0x84, icons.pixels(half)!![1].toInt() and 0xff)
         assertNull(icons.id("com.gone"))
+
+        install("com.red", 0xff0000ff.toInt(), updated = 2)
+        val blue = icons.pixels(icons.id("com.red")!!)!!
+        assertEquals("the icon of the new version", 0x1f, blue[0].toInt())
     }
 
     @Test

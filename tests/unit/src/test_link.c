@@ -357,6 +357,17 @@ ZTEST(link, test_icon_that_was_not_sent_is_asked_for_later)
 	zassert_equal(sent_count, 1);
 }
 
+ZTEST(link, test_icon_that_did_not_come_is_asked_for_after_a_sync)
+{
+	link_need_icon(9);
+	msg_begin(&m, CMD_SYNC_BEGIN);
+	zassert_ok(msg_send(&m, 20));
+	msg_begin(&m, CMD_SYNC_END);
+	zassert_ok(msg_send(&m, 20));
+	link_need_icon(9);
+	zassert_equal(sent_count, 2);
+}
+
 static void answer_with_icon(void)
 {
 	send_icon(8, 1, ICON_BYTES);
