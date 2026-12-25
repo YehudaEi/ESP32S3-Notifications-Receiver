@@ -263,7 +263,9 @@ static void handle_events(uint32_t bits)
 	}
 
 	if (bits & UI_EVT_ANSWER_SENT) {
-		ui_toast(T("Sent to phone", "נשלח לטלפון"), 1500, NULL);
+		if (!ui_notifs_can_undo()) { /* that is on the screen, and matters more */
+			ui_toast(T("Sent to phone", "נשלח לטלפון"), 1500, NULL);
+		}
 	} else if (bits & UI_EVT_ANSWER_LOST) {
 		ui_toast(T("Not sent", "לא נשלח"), 3000, NULL);
 	}

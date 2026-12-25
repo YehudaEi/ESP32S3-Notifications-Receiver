@@ -198,6 +198,11 @@ static void on_delete_timer(lv_timer_t *timer)
 	show_waiting_hint();
 }
 
+bool ui_notifs_can_undo(void)
+{
+	return has_pending;
+}
+
 static void undo_delete(void)
 {
 	if (!has_pending) {

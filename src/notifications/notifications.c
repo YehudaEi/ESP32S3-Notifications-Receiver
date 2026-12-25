@@ -49,9 +49,14 @@ enum notif_result notif_store_put(const struct notification *n)
 	} else if (count == NOTIF_MAX) {
 		int victim = count - 1;
 
+		/* One that waits for its undo has not been reported to the phone yet */
+		while (victim > 0 && store[victim].hidden) {
+			victim--;
+		}
+
 		/* During a sync, what the phone has not repeated so far is likely gone */
 		for (int j = count - 1; syncing && j >= 0; j--) {
-			if (!store[j].synced) {
+			if (!store[j].synced && !store[j].hidden) {
 				victim = j;
 				break;
 			}

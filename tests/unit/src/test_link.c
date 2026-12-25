@@ -193,6 +193,17 @@ ZTEST(link, test_nothing_is_lost_when_the_buffers_run_out)
 	zassert_equal(sent[20][1], EVT_HELLO, "and only then hello");
 }
 
+ZTEST(link, test_dismiss_waits_for_a_free_buffer)
+{
+	sent_room = 0;
+	link_dismiss(9, 1);
+	zassert_equal(sent_count, 0);
+	sent_room = 1;
+	k_sleep(K_SECONDS(2));
+	zassert_equal(sent_count, 1, "nothing else happened that would send it");
+	zassert_equal(sent[0][1], EVT_DISMISS);
+}
+
 ZTEST(link, test_dismiss_lost_on_the_way_is_sent_again)
 {
 	transport_loses = true;
@@ -400,6 +411,7 @@ ZTEST(link, test_state_messages_and_disconnect)
 	zassert_false(st.find_watch || st.battery_known || st.ready);
 }
 
+/* The phone tells the position only when something changes */
 static uint32_t song_position(uint32_t position, uint16_t speed, int seconds)
 {
 	struct msg m;
@@ -417,7 +429,6 @@ static uint32_t song_position(uint32_t position, uint16_t speed, int seconds)
 	return link_media_position(&st);
 }
 
-/* The phone tells the position only when something changes */
 /* Kept for later like a delete, and never mistaken for one */
 ZTEST(link, test_hide_is_not_a_delete)
 {

@@ -167,6 +167,22 @@ static int send_dismissals(void)
 	}
 }
 
+static void retry_handler(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(retry_work, retry_handler);
+
+/* A failure is a lack of buffers. A lost link sends them all again by itself. */
+static void send_removals(void)
+{
+	if (link_is_ready() && send_dismissals() != 0) {
+		k_work_schedule(&retry_work, K_SECONDS(1));
+	}
+}
+
+static void retry_handler(struct k_work *work)
+{
+	send_removals();
+}
+
 static void remove_one(enum proto_evt type, uint32_t id, uint32_t revision)
 {
 	k_mutex_lock(&lock, K_FOREVER);
@@ -179,9 +195,7 @@ static void remove_one(enum proto_evt type, uint32_t id, uint32_t revision)
 		(struct dismissal){.type = type, .id = id, .revision = revision};
 	k_mutex_unlock(&lock);
 
-	if (link_is_ready()) {
-		send_dismissals();
-	}
+	send_removals();
 }
 
 void link_dismiss(uint32_t id, uint32_t revision)
