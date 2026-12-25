@@ -9,7 +9,7 @@ Zephyr itself is pinned in `west.yml`, and goes next to this repository, not ins
 ```bash
 mkdir ynotificator-ws && cd ynotificator-ws
 python3 -m venv .venv && . .venv/bin/activate && pip install west
-git clone https://github.com/YehudaEi/ESP32S3-Notifications-Receiver ynotificator
+git clone https://github.com/YehudaEi/ESP32S3-Zephyr-Watch ynotificator
 west init -l ynotificator
 west update --narrow -o=--depth=1
 west packages pip --install
