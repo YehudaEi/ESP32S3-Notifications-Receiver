@@ -319,6 +319,9 @@ def toasts(s):
     s.check("delete all", s.holds(0, 0) and re.search(r"^\s+83\s", s.log[start:], re.M))
     s.shot("28-all-clear")
     s.swipe(*DOWN)
+    s.shot("44-face-nothing-waits")
+    s.check("there is no count when the list is empty",
+            not any(s.area("44-face-nothing-waits", 132, 20, 50, 30)))
     s.shell("phone demo")
     s.swipe(*UP)
     start = len(s.log)
@@ -398,11 +401,17 @@ def crowded_face(s):
     s.swipe(*UP)
     s.swipe(*DOWN)
     s.shot("41-face-one-was-read")
+    s.swipe(*UP)
+    s.swipe(*LEFT)
+    s.swipe(*DOWN)
+    s.shot("45-face-two-were-read")
+    two_read = s.holds(3, 1)
     s.shell("phone notify Chat Silent one 2")
     s.shot("42-face-one-more")
-    s.check("a silent notification is counted on the face", s.holds(4, 3))
-    before, after = (s.area(n, 48, 20, 144, 30) for n in ("41-face-one-was-read", "42-face-one-more"))
-    s.check("the count on the face follows the list", before != after)
+    one, two, more = (s.area(n, 48, 20, 144, 30) for n in
+                      ("41-face-one-was-read", "45-face-two-were-read", "42-face-one-more"))
+    s.check("the count on the face is not of the new ones", two_read and one == two)
+    s.check("the count on the face follows the list", s.holds(4, 2) and more != two)
 
     s.swipe(*DOWN)
     s.tap(60, 82)  # do not disturb
@@ -414,7 +423,7 @@ def crowded_face(s):
     left, right = (any(s.area("43-face-crowded", x, 20, 12, 30)) for x in (52, 176))
     edges = s.area("43-face-crowded", 48, 20, 3, 30) + s.area("43-face-crowded", 189, 20, 3, 30)
     s.check("all the signs fit in the top of the face",
-            s.holds(12, 11) and left and right and not any(edges))
+            s.holds(12, 10) and left and right and not any(edges))
 
 
 def hebrew_and_long_text(s):
