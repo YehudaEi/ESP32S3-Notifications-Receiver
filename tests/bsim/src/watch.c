@@ -14,9 +14,14 @@
 #include "ui/ui_events.h"
 
 static K_EVENT_DEFINE(events);
+static atomic_t link_updates;
 
 void ui_post(uint32_t bits)
 {
+	if (bits & UI_EVT_LINK) {
+		/* Bluetooth that restarts itself forever would hang the simulation */
+		TEST_ASSERT(atomic_inc(&link_updates) < 1000, "Bluetooth is looping");
+	}
 	k_event_post(&events, bits);
 }
 
@@ -136,9 +141,23 @@ static void test_watch_far(void)
 	test_watch_at(true);
 }
 
+/* No phone around for longer than the fast advertising lasts */
+static void test_watch_alone(void)
+{
+	TEST_ASSERT(settings_subsys_init() == 0);
+	TEST_ASSERT(bluetooth_init() == 0);
+	k_sleep(K_SECONDS(80));
+	TEST_ASSERT(bluetooth_state() == BT_STATE_ADVERTISING);
+	/* Once fast, once slow */
+	TEST_ASSERT(atomic_get(&link_updates) == 2, "advertising started %ld times",
+		    atomic_get(&link_updates));
+	TEST_PASS("watch_alone");
+}
+
 static const struct bst_test_instance tests[] = {
 	{.test_id = "watch", .test_main_f = test_watch},
 	{.test_id = "watch_far", .test_main_f = test_watch_far},
+	{.test_id = "watch_alone", .test_main_f = test_watch_alone},
 	BSTEST_END_MARKER,
 };
 

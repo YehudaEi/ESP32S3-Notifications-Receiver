@@ -46,6 +46,7 @@ static atomic_t bt_state = ATOMIC_INIT(BT_STATE_OFF);
 static atomic_t passkey = ATOMIC_INIT(-1);
 static atomic_t signal_weak;
 static atomic_t connections; /* how many there were */
+static atomic_t connection_ended; /* and on_recycled() has not run since */
 static struct bt_conn *current; /* guarded by conn_lock */
 static K_MUTEX_DEFINE(conn_lock);
 
@@ -340,6 +341,7 @@ static void on_connected(struct bt_conn *conn, uint8_t err)
 {
 	if (err) {
 		LOG_WRN("Connection failed (0x%02x)", err);
+		atomic_set(&connection_ended, true);
 		return; /* recycled() restarts advertising */
 	}
 
@@ -392,12 +394,17 @@ static void on_disconnected(struct bt_conn *conn, uint8_t reason)
 	atomic_set(&signal_weak, false);
 	set_state(BT_STATE_ADVERTISING);
 	link_set_ready(false);
+	atomic_set(&connection_ended, true);
 }
 
-/* The connection object is free only here, not yet in disconnected() */
+/* The connection object is free only here, not yet in disconnected(). Advertising
+ * holds one too, so stopping it also ends here, and must not start it over.
+ */
 static void on_recycled(void)
 {
-	advertise();
+	if (atomic_set(&connection_ended, false)) {
+		advertise();
+	}
 }
 
 static void on_security_changed(struct bt_conn *conn, bt_security_t level,
