@@ -9,7 +9,7 @@ and an Android app that feeds it over Bluetooth Low Energy.
 
 > **Status:** used on the real board with an Android 15 phone, and tested in simulation.
 > Not tried on hardware yet: answering real calls, deleting from the phone to the watch,
-> "delete all", finding the watch, the battery, the limits of the range and a whole day
+> "delete all", finding the watch, the battery, coming back from out of range and a whole day
 > of use.
 
 ## What it does
