@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import net.yehudae.esp32s3notificationsreceiver.ui.AppsTab
 import net.yehudae.esp32s3notificationsreceiver.ui.MainScreen
+import net.yehudae.esp32s3notificationsreceiver.ui.RingScreen
 import net.yehudae.esp32s3notificationsreceiver.ui.SettingsTab
 import net.yehudae.esp32s3notificationsreceiver.ui.theme.ESP32S3NotificationsReceiverTheme
 import org.junit.Assert.assertTrue
@@ -26,7 +27,10 @@ import java.time.Duration
 @Config(sdk = [36], qualifiers = "iw-ldrtl-w390dp-h800dp-xhdpi")
 class ScreensTest {
     @Test
-    fun watch() = draw("watch") { MainScreen({}, {}, {}, {}) }
+    fun watch() = draw("watch") { MainScreen(setOf(Access.CALLS, Access.BATTERY), {}, {}, {}) }
+
+    @Test
+    fun ring() = draw("ring") { RingScreen {} }
 
     @Test
     fun apps() {
@@ -41,7 +45,7 @@ class ScreensTest {
     @Test
     fun settings() {
         WatchController.settings.quietHours = true
-        draw("settings") { SettingsTab(WatchController.settings) }
+        draw("settings") { SettingsTab(WatchController.settings, setOf(Access.CALLS), {}) }
     }
 
     private fun draw(name: String, content: @Composable () -> Unit) {

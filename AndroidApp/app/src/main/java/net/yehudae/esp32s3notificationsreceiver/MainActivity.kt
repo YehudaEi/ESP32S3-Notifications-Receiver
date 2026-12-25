@@ -1,6 +1,5 @@
 package net.yehudae.esp32s3notificationsreceiver
 
-import android.Manifest
 import android.app.Activity
 import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
@@ -12,6 +11,7 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentSender
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.ParcelUuid
@@ -23,14 +23,26 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import net.yehudae.esp32s3notificationsreceiver.ui.MainScreen
 import net.yehudae.esp32s3notificationsreceiver.ui.theme.ESP32S3NotificationsReceiverTheme
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
+    private var missing by mutableStateOf(emptySet<Access>())
+    private var asked: String? = null
+
     private val permissions =
-        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            missing = Access.missing(this)
             WatchController.connect()
+            /* After two refusals Android does not ask any more, and only the settings are left */
+            if (!granted && asked?.let(::shouldShowRequestPermissionRationale) == false) {
+                open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", packageName, null)))
+            }
         }
 
     private val chooser =
@@ -47,8 +59,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             ESP32S3NotificationsReceiverTheme {
                 MainScreen(
-                    onGrantNotifications = ::openNotificationAccess,
-                    onGrantPermissions = ::requestPermissions,
+                    missing = missing,
+                    onGrant = ::grant,
                     onChooseWatch = ::chooseWatch,
                     onOpenBluetooth = { open(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
                 )
@@ -59,18 +71,17 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         /* A permission may have been granted, and the service may start from here */
+        missing = Access.missing(this)
         WatchController.connect()
     }
 
-    private fun requestPermissions() {
-        val list = mutableListOf(Manifest.permission.ANSWER_PHONE_CALLS)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            list += Manifest.permission.BLUETOOTH_CONNECT
+    private fun grant(access: Access) {
+        asked = access.permission
+        when (access) {
+            Access.NOTIFICATIONS -> openNotificationAccess()
+            Access.BATTERY -> open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            else -> access.permission?.let(permissions::launch)
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            list += Manifest.permission.POST_NOTIFICATIONS
-        }
-        permissions.launch(list.toTypedArray())
     }
 
     private fun openNotificationAccess() {

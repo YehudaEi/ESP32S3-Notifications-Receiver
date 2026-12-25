@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import net.yehudae.esp32s3notificationsreceiver.Access
 import net.yehudae.esp32s3notificationsreceiver.AppSettings
 import net.yehudae.esp32s3notificationsreceiver.Link
 import net.yehudae.esp32s3notificationsreceiver.Protocol
@@ -46,8 +47,8 @@ import net.yehudae.esp32s3notificationsreceiver.label
 
 @Composable
 fun MainScreen(
-    onGrantNotifications: () -> Unit,
-    onGrantPermissions: () -> Unit,
+    missing: Set<Access>,
+    onGrant: (Access) -> Unit,
     onChooseWatch: () -> Unit,
     onOpenBluetooth: () -> Unit,
 ) {
@@ -64,10 +65,9 @@ fun MainScreen(
                 }
             }
             when (tab) {
-                0 -> WatchTab(state, onGrantNotifications, onGrantPermissions, onChooseWatch,
-                    onOpenBluetooth)
+                0 -> WatchTab(state, missing, onGrant, onChooseWatch, onOpenBluetooth)
                 1 -> AppsTab(WatchController.settings)
-                else -> SettingsTab(WatchController.settings)
+                else -> SettingsTab(WatchController.settings, missing, onGrant)
             }
         }
     }
@@ -76,8 +76,8 @@ fun MainScreen(
 @Composable
 private fun WatchTab(
     state: UiState,
-    onGrantNotifications: () -> Unit,
-    onGrantPermissions: () -> Unit,
+    missing: Set<Access>,
+    onGrant: (Access) -> Unit,
     onChooseWatch: () -> Unit,
     onOpenBluetooth: () -> Unit,
 ) {
@@ -87,9 +87,6 @@ private fun WatchTab(
             state.watchBattery?.let { Text(stringResource(R.string.watch_battery, it)) }
             state.link.help?.let { Text(stringResource(it)) }
             when (state.link) {
-                Link.NO_PERMISSION -> Button(onGrantPermissions) {
-                    Text(stringResource(R.string.grant))
-                }
                 Link.NO_WATCH -> Button(onChooseWatch) {
                     Text(stringResource(R.string.choose_watch))
                 }
@@ -110,12 +107,7 @@ private fun WatchTab(
             }
         }
 
-        if (!state.listening) {
-            Section(stringResource(R.string.no_access)) {
-                Text(stringResource(R.string.no_access_help))
-                Button(onGrantNotifications) { Text(stringResource(R.string.grant)) }
-            }
-        }
+        if (missing.isNotEmpty()) Permissions(missing, missing, onGrant)
 
         if (state.ringing) {
             Button({ WatchController.stopRinging() }, Modifier.fillMaxWidth()) {
@@ -136,11 +128,27 @@ private fun WatchTab(
         OutlinedButton({ WatchController.syncNow() }, Modifier.fillMaxWidth(), connected) {
             Text(stringResource(R.string.sync_now))
         }
-        OutlinedButton(onGrantPermissions, Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.optional_permissions))
-        }
         if (state.link != Link.NO_WATCH) {
             TextButton(onChooseWatch) { Text(stringResource(R.string.choose_other)) }
+        }
+    }
+}
+
+@Composable
+private fun Permissions(shown: Set<Access>, missing: Set<Access>, onGrant: (Access) -> Unit) {
+    Section(stringResource(R.string.permissions)) {
+        shown.forEach { access ->
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(access.label))
+                    Text(stringResource(access.help), style = MaterialTheme.typography.bodySmall)
+                }
+                if (access in missing) {
+                    Button({ onGrant(access) }) { Text(stringResource(R.string.grant)) }
+                } else {
+                    Text(stringResource(R.string.granted), color = MaterialTheme.colorScheme.primary)
+                }
+            }
         }
     }
 }
@@ -176,8 +184,9 @@ fun AppsTab(settings: AppSettings) {
 }
 
 @Composable
-fun SettingsTab(settings: AppSettings) {
+fun SettingsTab(settings: AppSettings, missing: Set<Access>, onGrant: (Access) -> Unit) {
     ScrollingColumn {
+        Permissions(Access.entries.toSet(), missing, onGrant)
         Section(stringResource(R.string.alerts)) {
             var unlocked by remember { mutableStateOf(settings.silentWhenUnlocked) }
             Toggle(R.string.silent_when_unlocked, unlocked) {
