@@ -102,7 +102,7 @@ class Simulator:
         self.xvfb.kill()
 
 
-ACCENT, YELLOW = bytes.fromhex("4c8dff"), bytes.fromhex("ffb020")
+ACCENT, YELLOW, TOAST = (bytes.fromhex(c) for c in ("4c8dff", "ffb020", "3a3f47"))
 UP, DOWN = (120, 175, 120, 60), (120, 60, 120, 175)
 LEFT, RIGHT = (180, 120, 60, 120), (60, 120, 180, 120)
 
@@ -173,6 +173,8 @@ def quick_and_media(s):
     s.tap(60, 82)
     log = s.tap(120, 82)
     s.check("find phone is sent", "84 0e 01 00 01" in clean(log))
+    s.shot("38-find-phone")
+    s.check("find phone says that it started", s.color("38-find-phone", 45, 191) == TOAST)
     s.swipe(*UP)
 
     s.swipe(*LEFT)
@@ -305,6 +307,22 @@ def toasts(s):
     s.check("clear only the watch",
             s.holds(0, 0) and re.search(r"^\s+8b\s", s.log[start:], re.M))
     s.swipe(*DOWN)
+
+    # A removal that waits for its undo keeps its own meaning
+    for y, one, everything in (68, "8a", "83"), (120, "82", "8b"):
+        s.shell("phone demo")
+        s.swipe(*UP)
+        start = len(s.log)
+        if one == "8a":
+            s.swipe(*UP)
+        else:
+            s.tap(145, 209)
+        s.swipe(170, 191, 70, 191)
+        s.press(120, 209, 0.8)
+        s.tap(120, y)
+        s.check(f"{one} is sent before {everything}",
+                re.search(rf"^\s+{one} 01 04 00 01 .*^\s+{everything}\s", s.log[start:], re.M | re.S))
+        s.swipe(*DOWN)
 
     # Opened from the clock: the newest, whatever arrived while it was closed
     s.shell("phone demo")

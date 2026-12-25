@@ -302,6 +302,8 @@ static void on_delete_all_picked(int index)
 	if (index > 1) {
 		return;
 	}
+	/* First the one that waits for its undo: it may be of the other kind */
+	commit_delete();
 	if ((index == 0 ? link_dismiss_all() : link_hide_all()) != 0) {
 		ui_toast(T("Phone not connected", "הטלפון לא מחובר"), 1500, NULL);
 	}
