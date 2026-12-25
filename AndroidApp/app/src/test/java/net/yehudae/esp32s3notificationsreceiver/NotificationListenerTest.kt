@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.os.Process
+import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.text.SpannableString
 import android.text.style.StyleSpan
@@ -27,6 +28,8 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowNotificationListenerService
 
 @RunWith(RobolectricTestRunner::class)
@@ -54,6 +57,19 @@ class NotificationListenerTest {
     private fun broadcast(action: String) = PendingIntent.getBroadcast(
         app, 0, Intent(action).setPackage(app.packageName), PendingIntent.FLAG_MUTABLE
     )
+
+    /** Android reports most of its failures this way */
+    @Implements(NotificationListenerService::class)
+    class NoAnswer {
+        @Implementation
+        fun getActiveNotifications(): Array<StatusBarNotification>? = null
+    }
+
+    @Test
+    @Config(shadows = [NoAnswer::class])
+    fun whatAndroidCannotReadIsNotAnEmptyList() {
+        assertNull(Robolectric.setupService(NotificationListener::class.java).current())
+    }
 
     @Test
     fun styledTextIsRead() {

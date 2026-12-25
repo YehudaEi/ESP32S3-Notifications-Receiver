@@ -117,7 +117,8 @@ class NotificationListener : NotificationListenerService() {
         requestListenerHints(if (on) HINT_HOST_DISABLE_CALL_EFFECTS else 0)
 
     private fun active(): List<StatusBarNotification>? = try {
-        activeNotifications.orEmpty().toList()
+        /* Android reports most failures as null, and not as an exception */
+        activeNotifications?.toList()
     } catch (e: RuntimeException) {
         /* A SecurityException while access is being revoked, or a too large transaction */
         Log.w(TAG, "Cannot read the notifications", e)

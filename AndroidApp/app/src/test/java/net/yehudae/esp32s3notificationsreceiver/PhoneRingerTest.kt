@@ -1,6 +1,7 @@
 package net.yehudae.esp32s3notificationsreceiver
 
 import android.content.Context
+import android.media.AudioManager
 import android.media.RingtoneManager
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
@@ -33,6 +34,21 @@ class PhoneRingerTest {
         assertTrue(ringer.ringing)
         ringer.stop()
         assertFalse(ringer.ringing)
+    }
+
+    @Test
+    fun theAlarmVolumeReturnsAlsoAfterTheAppWasKilled() {
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        fun volume() = audio.getStreamVolume(AudioManager.STREAM_ALARM)
+        audio.setStreamVolume(AudioManager.STREAM_ALARM, 2, 0)
+        playable(RingtoneManager.TYPE_ALARM)
+        ringer.start()
+        assertEquals(audio.getStreamMaxVolume(AudioManager.STREAM_ALARM), volume())
+        PhoneRinger(context) {} // the app starts again, and nobody called stop()
+        assertEquals(2, volume())
+        audio.setStreamVolume(AudioManager.STREAM_ALARM, 4, 0)
+        PhoneRinger(context) {}
+        assertEquals("only once", 4, volume())
     }
 
     @Test

@@ -16,9 +16,13 @@ class PhoneRinger(private val context: Context, private val onChanged: () -> Uni
     private val handler = Handler(Looper.getMainLooper())
     private val timeout = Runnable { stop() }
     private var player: MediaPlayer? = null
-    private var savedVolume = 0
+    private val settings = AppSettings(context)
 
     val ringing get() = player != null
+
+    init {
+        restoreVolume() // the app was killed while it rang
+    }
 
     fun start() {
         if (ringing) return
@@ -28,7 +32,7 @@ class PhoneRinger(private val context: Context, private val onChanged: () -> Uni
             onChanged()
             return
         }
-        savedVolume = audio.getStreamVolume(AudioManager.STREAM_ALARM)
+        settings.alarmVolume = audio.getStreamVolume(AudioManager.STREAM_ALARM)
         setVolume(audio.getStreamMaxVolume(AudioManager.STREAM_ALARM))
         p.start()
         player = p
@@ -42,7 +46,7 @@ class PhoneRinger(private val context: Context, private val onChanged: () -> Uni
         handler.removeCallbacks(timeout)
         p.stop()
         p.release()
-        setVolume(savedVolume)
+        restoreVolume()
         onChanged()
     }
 
@@ -70,6 +74,11 @@ class PhoneRinger(private val context: Context, private val onChanged: () -> Uni
             p.release()
             null
         }
+    }
+
+    private fun restoreVolume() {
+        settings.alarmVolume?.let(::setVolume)
+        settings.alarmVolume = null
     }
 
     private fun setVolume(level: Int) = try {
