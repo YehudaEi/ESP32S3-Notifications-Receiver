@@ -89,16 +89,6 @@ jobs:
             ~/.m2/repository/org/robolectric
           key: app-${{ hashFiles('AndroidApp/**/*.gradle.kts', 'AndroidApp/gradle/**') }}
           restore-keys: app-
-      # Android installs an update only when the same key signed it. Without the
-      # secret (a fork) the build makes a key of its own.
-      - name: Signing key
-        env:
-          KEYSTORE: ${{ secrets.DEBUG_KEYSTORE }}
-        run: |
-          if [ -n "$KEYSTORE" ]; then
-            mkdir -p ~/.android
-            echo "$KEYSTORE" | base64 -d > ~/.android/debug.keystore
-          fi
       - name: Build
         working-directory: AndroidApp
         run: |
