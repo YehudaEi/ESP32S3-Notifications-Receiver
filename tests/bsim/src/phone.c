@@ -329,7 +329,7 @@ static void test_phone(void)
 	subscribe();
 	expect_event(EVT_HELLO, PROTO_VERSION);
 	send_notification();
-	k_sleep(K_SECONDS(1));
+	k_sleep(K_SECONDS(9)); /* until the watch knows how strong the signal is */
 	disconnect();
 
 	/* The bond is enough: the watch asks for encryption by itself */

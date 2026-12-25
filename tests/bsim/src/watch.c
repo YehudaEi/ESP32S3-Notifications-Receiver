@@ -82,7 +82,10 @@ static void test_watch_at(bool far)
 	TEST_ASSERT(strcmp(n.title, TEST_TITLE) == 0);
 	TEST_ASSERT(strcmp(n.text, TEST_TEXT) == 0, "got %s", n.text);
 
-	WAIT(bluetooth_signal_weak() == far, "signal strength");
+	/* It is decided from the second reading on, after 5 seconds */
+	k_sleep(K_SECONDS(7));
+	TEST_ASSERT(bluetooth_state() == BT_STATE_READY, "the phone left too early");
+	TEST_ASSERT(bluetooth_signal_weak() == far, "signal strength");
 
 	/* The phone is about to leave. The UI thread must not wait for the radio */
 	int64_t start = k_uptime_get();
