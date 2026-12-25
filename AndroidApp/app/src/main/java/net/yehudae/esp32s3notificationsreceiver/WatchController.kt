@@ -15,6 +15,7 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.telecom.TelecomManager
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -277,8 +278,10 @@ object WatchController : Phone, WatchConnection.Listener {
     override fun notifications() = listener?.current()
     override fun isQuiet() = listener?.isQuiet() ?: false
     override fun media() = media.current()
+    override fun volume() = media.volumePercent()
     override fun cannedReplies() = settings.replies
     override fun epochSeconds() = (System.currentTimeMillis() / 1000).toInt()
+    override fun elapsedMs() = SystemClock.elapsedRealtime()
     override fun utcOffsetMinutes() =
         TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000
 

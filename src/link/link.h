@@ -23,6 +23,12 @@ struct phone_state {
 	bool media_playing;
 	char media_title[64];
 	char media_artist[48];
+	uint32_t media_duration; /* ms, 0 when unknown */
+	uint32_t media_position; /* ms, at media_time. link_media_position() is the current one */
+	uint16_t media_speed;    /* percent, 0 while it stands */
+	int64_t media_time;      /* uptime */
+	bool volume_known;
+	uint8_t volume; /* percent, as the phone reports it */
 
 	bool call_active;
 	uint32_t call_id;
@@ -50,6 +56,7 @@ void link_delivered(uint32_t token);
 
 /* UI side */
 void link_get_state(struct phone_state *out);
+uint32_t link_media_position(const struct phone_state *s); /* ms, now */
 /* `revision` is what the user saw, so that the phone does not delete newer content.
  * The caller has already taken it out of the store.
  */

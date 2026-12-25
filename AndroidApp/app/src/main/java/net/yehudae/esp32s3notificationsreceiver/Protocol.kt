@@ -60,6 +60,10 @@ object Protocol {
         const val VERSION = 18
         const val REVISION = 19
         const val LANGUAGE = 20
+        const val VOLUME = 21
+        const val POSITION = 22
+        const val DURATION = 23
+        const val SPEED = 24
     }
 
     const val FLAG_PRIORITY = 1

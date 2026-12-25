@@ -358,6 +358,7 @@ ZTEST(link, test_state_messages_and_disconnect)
 	msg_str(&m, TAG_TITLE, "Song");
 	msg_str(&m, TAG_ARTIST, "Artist");
 	msg_u8(&m, TAG_PLAYING, 1);
+	msg_u8(&m, TAG_VOLUME, 130);
 	zassert_ok(msg_send(&m, 20));
 
 	msg_begin(&m, CMD_CALL);
@@ -371,6 +372,8 @@ ZTEST(link, test_state_messages_and_disconnect)
 	zassert_true(st.media_active && st.media_playing && st.call_active);
 	zassert_str_equal(st.media_title, "Song", "a call must not touch the media title");
 	zassert_str_equal(st.call_name, "Dana");
+	zassert_true(st.volume_known);
+	zassert_equal(st.volume, 100, "clamped");
 
 	link_call_action(CALL_DECLINE);
 	link_get_state(&st);
@@ -380,6 +383,14 @@ ZTEST(link, test_state_messages_and_disconnect)
 	zassert_ok(msg_send(&m, 20));
 	link_get_state(&st);
 	zassert_false(st.media_active);
+	zassert_false(st.volume_known, "an app that does not send it");
+
+	msg_begin(&m, CMD_MEDIA);
+	msg_u8(&m, TAG_VOLUME, 30);
+	zassert_ok(msg_send(&m, 20));
+	link_get_state(&st);
+	zassert_true(st.volume_known && st.volume == 30 && !st.media_active);
+	zassert_equal(st.media_duration, 0, "it belonged to the song before");
 
 	msg_begin(&m, CMD_FIND_WATCH);
 	msg_u8(&m, TAG_ON, 1);
@@ -387,6 +398,37 @@ ZTEST(link, test_state_messages_and_disconnect)
 	link_set_ready(false);
 	link_get_state(&st);
 	zassert_false(st.find_watch || st.battery_known || st.ready);
+}
+
+static uint32_t song_position(uint32_t position, uint16_t speed, int seconds)
+{
+	struct msg m;
+	struct phone_state st;
+	const uint8_t speed_le[] = {speed & 0xff, speed >> 8};
+
+	msg_begin(&m, CMD_MEDIA);
+	msg_str(&m, TAG_TITLE, "Song");
+	msg_u32(&m, TAG_POSITION, position);
+	msg_u32(&m, TAG_DURATION, 200000);
+	msg_add(&m, TAG_SPEED, speed_le, sizeof(speed_le));
+	zassert_ok(msg_send(&m, 20));
+	k_sleep(K_SECONDS(seconds));
+	link_get_state(&st);
+	return link_media_position(&st);
+}
+
+/* The phone tells the position only when something changes */
+ZTEST(link, test_song_goes_on_by_itself)
+{
+	uint32_t normal = song_position(60000, 100, 10);
+	uint32_t fast = song_position(60000, 150, 10);
+	uint32_t paused = song_position(60000, 0, 10);
+	uint32_t end = song_position(195000, 100, 10);
+
+	zassert_within(normal, 70000, 50);
+	zassert_within(fast, 75000, 50, "a podcast at 1.5");
+	zassert_equal(paused, 60000);
+	zassert_equal(end, 200000, "not past the end");
 }
 
 ZTEST(link, test_time)

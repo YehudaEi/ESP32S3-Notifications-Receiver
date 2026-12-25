@@ -59,7 +59,7 @@ ignored, so fields can be added without a new version.
 | `06` | SYNC_END, removes what was not sent since BEGIN | |
 | `07` | FIND_WATCH | ON |
 | `08` | PHONE_STATUS | BATTERY, CHARGING, ON (the phone is ringing to be found), LANGUAGE |
-| `09` | MEDIA, without TITLE nothing is playing | TITLE, ARTIST, PLAYING |
+| `09` | MEDIA, without TITLE nothing is playing | TITLE, ARTIST, PLAYING, VOLUME, POSITION, DURATION, SPEED |
 | `0a` | CALL | ON, ID, TITLE (the caller), APP |
 | `0b` | REPLIES, the quick replies | REPLY (up to 6) |
 
@@ -101,6 +101,10 @@ ignored, so fields can be added without a new version.
 | 18 | VERSION | 1 byte | |
 | 19 | REVISION | 4 bytes. Changes with the content on the phone, also when TEXT looks the same because it is hidden or cut | |
 | 20 | LANGUAGE | 1 byte, of the phone: 1 English, 2 Hebrew. The watch follows it | |
+| 21 | VOLUME | 1 byte, percent, as it is on the phone now. Without it the watch shows none | |
+| 22 | POSITION | 4 bytes, milliseconds, when the message was sent. The watch goes on from there by itself, so it is sent again only after a jump | |
+| 23 | DURATION | 4 bytes, milliseconds. Without it the watch shows no progress | |
+| 24 | SPEED | 2 bytes, percent: 100 is normal, 0 while the position stands. Without it 0 | |
 
 ## Example
 
