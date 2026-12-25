@@ -89,6 +89,12 @@ class Simulator:
         return subprocess.run(["convert", f"{self.out}/{name}.png", "-depth", "8", "-crop",
                                f"1x1+{2 * x}+{2 * y}", "rgb:-"], check=True, capture_output=True).stdout
 
+    def count(self, name, color):
+        """How many pixels of the window have this color"""
+        rgb = subprocess.run(["convert", f"{self.out}/{name}.png", "-depth", "8", "rgb:-"],
+                             check=True, capture_output=True).stdout
+        return sum(rgb[i:i + 3] == color for i in range(0, len(rgb), 3))
+
     def check(self, what, ok):
         print(("ok    " if ok else "FAIL  ") + what, flush=True)
         self.failed |= not ok
@@ -401,6 +407,15 @@ def hebrew_and_long_text(s):
     s.shot("23-pairing-in-hebrew")
     s.shell("pair")
 
+    s.shell('phone notify WhatsApp Dana hello')
+    s.shot("39-icon-and-short-name")
+    s.swipe(*DOWN)  # what is open is not replaced by what arrives
+    s.shell('phone notify WhatsAppBusinessMessenger Dana hello')
+    s.shot("40-icon-and-long-name")
+    s.swipe(*DOWN)
+    green = s.color("39-icon-and-short-name", 78, 24)
+    whole, long = (s.count(n, green) for n in ("39-icon-and-short-name", "40-icon-and-long-name"))
+    s.check("the round edge does not cut the icon next to a long name", whole == long > 500)
     title = "A title so long that it takes several lines on the small round screen " * 2
     s.shell(f'phone notify News "{title.strip()}" ""')
     s.shot("31-long-title")

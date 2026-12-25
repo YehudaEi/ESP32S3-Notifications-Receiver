@@ -99,7 +99,7 @@ static void finish(void)
 /* What the phone would draw for an app, or 0. As if some have no icon. */
 static uint32_t icon_of(const char *app)
 {
-	return strcmp(app, "WhatsApp") == 0 ? 0x25d366 : strcmp(app, "Gmail") == 0 ? 0xea4335 : 0;
+	return strncmp(app, "WhatsApp", 8) == 0 ? 0x25d366 : strcmp(app, "Gmail") == 0 ? 0xea4335 : 0;
 }
 
 /* A disc in the color that the id is, with a white one inside */
