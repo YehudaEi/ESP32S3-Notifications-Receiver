@@ -223,7 +223,7 @@ static void delete_shown(void)
 	has_pending = true;
 	notif_store_set_hidden(pending_delete, true);
 	delete_timer = lv_timer_create(on_delete_timer, UNDO_MS, NULL);
-	ui_toast(T("Deleted. Tap to undo", "נמחק. הקש לביטול"), UNDO_MS, undo_delete);
+	ui_toast(T("Tap here to undo", "הקש כאן לביטול"), UNDO_MS, undo_delete);
 
 	show_index(MIN(index, MAX(notif_store_count() - 1, 0)));
 }
