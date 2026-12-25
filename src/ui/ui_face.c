@@ -81,11 +81,11 @@ lv_obj_t *ui_face_create(void)
 	lv_label_set_text(weak, LV_SYMBOL_WARNING);
 	status = ui_label(top, &lv_font_montserrat_20, C_MUTED);
 	lv_label_set_text(status, LV_SYMBOL_BLUETOOTH);
-	silent = ui_label(top, &font_moon, C_RED);
-	lv_label_set_text(silent, UI_SYMBOL_DND);
 	waiting = ui_label(top, &lv_font_montserrat_20, C_MUTED);
 	lv_label_set_text(waiting, LV_SYMBOL_BELL);
 	waiting_count = ui_label(top, &font_body, C_MUTED);
+	silent = ui_label(top, &font_moon, C_RED);
+	lv_label_set_text(silent, UI_SYMBOL_DND);
 
 	clock_label = ui_label(page, &font_clock, C_TEXT);
 	lv_obj_align(clock_label, LV_ALIGN_CENTER, 0, -22);
