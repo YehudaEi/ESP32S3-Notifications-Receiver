@@ -72,6 +72,8 @@ static void show_icon(uint32_t id)
 	}
 	ui_set_visible(icon, here);
 	ui_set_visible(dot, !here);
+	/* So near the edge, a wider row would lose the corner of the icon */
+	lv_obj_set_style_max_width(app, here ? 86 : 120, 0);
 	if (id != 0 && !here) {
 		link_need_icon(id);
 	}
@@ -459,7 +461,6 @@ lv_obj_t *ui_notifs_create(void)
 	lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
 	icon = lv_image_create(header);
 	app = ui_label(header, &font_small, C_TEXT);
-	lv_obj_set_style_max_width(app, 120, 0);
 	lv_obj_set_height(app, 18);
 	lv_label_set_long_mode(app, LV_LABEL_LONG_MODE_DOTS);
 
