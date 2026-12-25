@@ -363,6 +363,58 @@ class WatchSessionTest {
     }
 
     @Test
+    fun aLateDismissOfTheOldTextKeepsTheNewOneAlive() {
+        phone.list += n(1, "old")
+        connect()
+        phone.list[0] = n(1, "new")
+        session.notificationPosted(phone.list[0])
+        session.onEvent(WatchEvent.Dismiss(1, n(1, "old").revision))
+        assertTrue(phone.calls.isEmpty())
+        session.onEvent(WatchEvent.Reply(1, 0, 0))
+        assertEquals("a reply to it still works", listOf("reply 1 0 yes"), phone.calls)
+        session.notificationRemoved(1)
+        assertEquals("and so does removing it", listOf(1), ids(Protocol.Cmd.REMOVE))
+    }
+
+    @Test
+    fun whatWasDeletedWhileItIsSentAgainLeavesTheWatch() {
+        phone.list += n(1)
+        connect()
+        linkWorks = false
+        session.refresh()
+        session.onEvent(WatchEvent.Dismiss(1, n(1).revision, onPhone = false))
+        assertEquals(listOf(1), ids(Protocol.Cmd.REMOVE))
+    }
+
+    @Test
+    fun aSyncThatCouldNotReadIsTriedAgain() {
+        phone.list += n(1)
+        phone.readable = false
+        connect()
+        session.minuteTick()
+        assertTrue(ids(Protocol.Cmd.NOTIFY).isEmpty())
+        phone.readable = true
+        session.minuteTick()
+        session.minuteTick()
+        assertEquals("once is enough", listOf(1), ids(Protocol.Cmd.NOTIFY))
+    }
+
+    @Test
+    fun aSecondCallThatEndedLeavesTheWatch() {
+        val silenced = CallInfo(7, "Dana", "Phone")
+        connect()
+        session.callChanged(silenced)
+        session.onEvent(WatchEvent.Call(7, CallAction.SILENCE))
+        session.callChanged(CallInfo(8, "Avi", "WhatsApp"))
+        sent.clear()
+        session.callEnded(8)
+        session.callChanged(silenced)
+        val off = MessageBuilder(Protocol.Cmd.CALL).flag(Protocol.Tag.ON, false).build()
+        assertEquals(1, sent.size)
+        assertTrue(sent[0].contentEquals(off))
+    }
+
+    @Test
     fun aRingingCallIsShownOnce() {
         val call = CallInfo(7, "Dana", "Phone")
         fun calls() = commands().count { it == Protocol.Cmd.CALL }
