@@ -28,6 +28,7 @@ class WatchSessionTest {
         override fun cannedReplies() = listOf("yes", "", "no")
         override fun epochSeconds() = now
         override fun utcOffsetMinutes() = offset
+        override var removedOnWatch = emptyMap<Int, Int>()
         override fun dismiss(id: Int) { calls += "dismiss $id" }
         override fun runAction(id: Int, index: Int) { calls += "action $id $index" }
         override fun reply(id: Int, index: Int, text: String) { calls += "reply $id $index $text" }
@@ -123,6 +124,39 @@ class WatchSessionTest {
         /* A new message in the same chat is news */
         session.notificationPosted(n(1, "another"))
         assertEquals(listOf(1), ids(Protocol.Cmd.NOTIFY))
+    }
+
+    @Test
+    fun hiddenOnTheWatchStaysOnThePhoneAndDoesNotComeBack() {
+        phone.list += listOf(n(1), n(2))
+        connect()
+        session.onEvent(WatchEvent.Dismiss(1, n(1).revision, onPhone = false))
+        assertTrue(phone.calls.isEmpty())
+        reconnect()
+        assertEquals(listOf(2), ids(Protocol.Cmd.NOTIFY))
+
+        /* The app was stopped and started */
+        sent.clear()
+        val restarted = WatchSession(phone) { message, _ -> sent += message }
+        restarted.onEvent(hello)
+        assertEquals(listOf(2), ids(Protocol.Cmd.NOTIFY))
+
+        /* A new message in the same chat */
+        sent.clear()
+        phone.list[0] = n(1, "new")
+        restarted.notificationPosted(n(1, "new"))
+        assertEquals(listOf(1), ids(Protocol.Cmd.NOTIFY))
+        assertTrue(phone.removedOnWatch.isEmpty())
+    }
+
+    @Test
+    fun hideAllKeepsEverythingOnThePhone() {
+        phone.list += listOf(n(1), n(2))
+        connect()
+        session.onEvent(WatchEvent.HideAll)
+        assertTrue(phone.calls.isEmpty())
+        reconnect()
+        assertTrue(ids(Protocol.Cmd.NOTIFY).isEmpty())
     }
 
     @Test

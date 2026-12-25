@@ -62,6 +62,9 @@ interface Phone {
     fun elapsedMs(): Long
     fun utcOffsetMinutes(): Int
 
+    /** Id to revision of what was removed on the watch. Survives a restart of the app. */
+    var removedOnWatch: Map<Int, Int>
+
     fun dismiss(id: Int)
     fun runAction(id: Int, index: Int)
     fun reply(id: Int, index: Int, text: String)
@@ -90,8 +93,8 @@ class WatchSession(
     /** What the watch was last told, by id. Survives a disconnection on purpose. */
     private val shown = HashMap<Int, Shown>()
 
-    /** Deleted on the watch, while the phone may still list it. */
-    private val dismissed = HashMap<Int, Int>()
+    /** Deleted or hidden on the watch, while the phone still lists it. */
+    private val dismissed by lazy { HashMap(phone.removedOnWatch) }
 
     /** Deserves an alert that the watch has not received yet: out of range, or on the way. */
     private val missed = HashMap<Int, Int>()
@@ -113,8 +116,8 @@ class WatchSession(
         when (event) {
             is WatchEvent.Hello -> onHello(event)
             is WatchEvent.Dismiss -> dismiss(event)
-            is WatchEvent.DismissAll ->
-                shown.toMap().forEach { (id, seen) -> dismiss(WatchEvent.Dismiss(id, seen.revision)) }
+            is WatchEvent.DismissAll -> dismissAll(onPhone = true)
+            is WatchEvent.HideAll -> dismissAll(onPhone = false)
             is WatchEvent.WatchFound -> phone.watchFound()
             is WatchEvent.FindPhone -> {
                 /* Always answered: when it cannot ring, the watch has to know */
@@ -169,6 +172,7 @@ class WatchSession(
         val quiet = phone.isQuiet()
         val present = list.map { it.id }.toSet()
         dismissed.keys.retainAll(present)
+        saveDismissed()
         missed.keys.retainAll(present)
         shown.clear()
         send(MessageBuilder(Protocol.Cmd.SYNC_BEGIN).build())
@@ -179,6 +183,14 @@ class WatchSession(
                 sendNotification(it.copy(silent = quiet || missed[it.id] != it.revision))
             }
         send(MessageBuilder(Protocol.Cmd.SYNC_END).build())
+    }
+
+    private fun saveDismissed() {
+        if (dismissed != phone.removedOnWatch) phone.removedOnWatch = dismissed.toMap()
+    }
+
+    private fun dismissAll(onPhone: Boolean) = shown.toMap().forEach { (id, seen) ->
+        dismiss(WatchEvent.Dismiss(id, seen.revision, onPhone))
     }
 
     private fun dismiss(event: WatchEvent.Dismiss) {
@@ -197,19 +209,20 @@ class WatchSession(
          */
         if (seen != null && seen != current.revision) return
         dismissed[id] = current.revision
-        phone.dismiss(id)
+        saveDismissed()
+        if (event.onPhone) phone.dismiss(id)
     }
 
     fun notificationPosted(n: WatchNotification) {
         if (dismissed[n.id] == n.revision) return
-        dismissed.remove(n.id)
+        if (dismissed.remove(n.id) != null) saveDismissed()
         val silent = n.silent || (n.alertOnce && n.id in shown)
         if (!silent || n.id in missed) missed[n.id] = n.revision
         if (ready) sendNotification(n.copy(silent = silent))
     }
 
     fun notificationRemoved(id: Int) {
-        dismissed.remove(id)
+        if (dismissed.remove(id) != null) saveDismissed()
         missed.remove(id)
         if (shown.remove(id) != null && ready) {
             send(MessageBuilder(Protocol.Cmd.REMOVE).int(Protocol.Tag.ID, id, 4).build())

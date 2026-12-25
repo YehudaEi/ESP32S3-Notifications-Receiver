@@ -16,6 +16,7 @@ LOG_MODULE_REGISTER(link, LOG_LEVEL_INF);
 #define PENDING_DISMISS_MAX NOTIF_MAX
 
 struct dismissal {
+	enum proto_evt type; /* EVT_DISMISS or EVT_HIDE */
 	uint32_t id;
 	uint32_t revision;
 	uint32_t token; /* of the last attempt to send it, 0 before that */
@@ -143,7 +144,7 @@ static int send_dismissals(void)
 		if (d != NULL) {
 			token = new_token();
 			d->token = token;
-			proto_event_init(&evt, EVT_DISMISS);
+			proto_event_init(&evt, d->type);
 			proto_event_add(&evt, TAG_ID, d->id, 4);
 			proto_event_add(&evt, TAG_REVISION, d->revision, 4);
 		}
@@ -166,7 +167,7 @@ static int send_dismissals(void)
 	}
 }
 
-void link_dismiss(uint32_t id, uint32_t revision)
+static void remove_one(enum proto_evt type, uint32_t id, uint32_t revision)
 {
 	k_mutex_lock(&lock, K_FOREVER);
 	if (pending_dismiss_count == PENDING_DISMISS_MAX) {
@@ -175,7 +176,7 @@ void link_dismiss(uint32_t id, uint32_t revision)
 		pending_dismiss_count--;
 	}
 	pending_dismiss[pending_dismiss_count++] =
-		(struct dismissal){.id = id, .revision = revision};
+		(struct dismissal){.type = type, .id = id, .revision = revision};
 	k_mutex_unlock(&lock);
 
 	if (link_is_ready()) {
@@ -183,18 +184,38 @@ void link_dismiss(uint32_t id, uint32_t revision)
 	}
 }
 
+void link_dismiss(uint32_t id, uint32_t revision)
+{
+	remove_one(EVT_DISMISS, id, revision);
+}
+
+void link_hide(uint32_t id, uint32_t revision)
+{
+	remove_one(EVT_HIDE, id, revision);
+}
+
 /* Not kept for later when out of range: by then the phone may hold notifications
  * that the user has never seen.
  */
-int link_dismiss_all(void)
+static int remove_all(enum proto_evt type)
 {
-	int err = send_plain(EVT_DISMISS_ALL);
+	int err = send_plain(type);
 
 	if (err == 0) {
 		notif_store_clear();
 		ui_post(UI_EVT_NOTIFS);
 	}
 	return err;
+}
+
+int link_dismiss_all(void)
+{
+	return remove_all(EVT_DISMISS_ALL);
+}
+
+int link_hide_all(void)
+{
+	return remove_all(EVT_HIDE_ALL);
 }
 
 int link_find_phone(bool on)

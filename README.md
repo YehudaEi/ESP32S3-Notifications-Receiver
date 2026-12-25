@@ -13,7 +13,7 @@ and an Android app that feeds it over Bluetooth Low Energy.
 ## What it does
 
 - **Notifications** open by themselves, in Hebrew, English and emoji. Swipe between
-  them and delete with undo. What you delete on one side disappears from the other,
+  them, and delete them on the phone too or only from the watch. What you delete on one side disappears from the other,
   also after being out of range. What arrived meanwhile alerts when you are back.
 - **Answers:** quick replies and the notification's own actions, from the watch.
 - **Calls:** who is calling, with answer, decline and silence.
@@ -36,10 +36,11 @@ and an Android app that feeds it over Bluetooth Low Energy.
 | | swipe down | quick settings: brightness, screen time, do not disturb, wake on motion, find phone, forget phone |
 | | swipe left | media |
 | Notification | swipe left or right | next, previous |
-| | swipe up at the end of the text | delete, with undo |
+| | swipe up at the end of the text | remove from the watch only, with undo |
 | | swipe down | back to the clock |
 | | list button | actions and replies |
-| | hold the bin | delete all |
+| | bin | delete on the phone too, with undo |
+| | hold the bin | delete all, or clear only the watch |
 
 ## Install
 

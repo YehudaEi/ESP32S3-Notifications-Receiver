@@ -146,6 +146,14 @@ def basics(s):
     s.wait(4.6)
     s.check("a delete reaches the phone after the undo time",
           "82 01 04 00 01 00 00 00" in clean(s.log[start:]))
+    start = len(s.log)
+    s.swipe(*UP)  # to the end of the long text
+    s.swipe(*UP)
+    s.shot("36-removed-from-the-watch")
+    s.wait(4.6)
+    log = clean(s.log[start:])
+    s.check("swiping up removes only from the watch",
+            "8a 01 04 00 02 00 00 00" in log and "82 01" not in log)
     s.swipe(*DOWN)
     s.shot("08-face-after")
 
@@ -283,9 +291,17 @@ def toasts(s):
     s.press(145, 209, 0.8)
     s.shot("27-delete-all")
     s.check("holding the bin deletes nothing by itself", "4 notifications" in s.shell("phone list"))
-    s.tap(120, 95)
+    s.tap(120, 68)
     s.check("delete all", s.holds(0, 0) and re.search(r"^\s+83\s", s.log[start:], re.M))
     s.shot("28-all-clear")
+    s.swipe(*DOWN)
+    s.shell("phone demo")
+    s.swipe(*UP)
+    start = len(s.log)
+    s.press(145, 209, 0.8)
+    s.tap(120, 120)
+    s.check("clear only the watch",
+            s.holds(0, 0) and re.search(r"^\s+8b\s", s.log[start:], re.M))
     s.swipe(*DOWN)
 
     # Opened from the clock: the newest, whatever arrived while it was closed

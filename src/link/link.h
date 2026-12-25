@@ -61,8 +61,10 @@ uint32_t link_media_position(const struct phone_state *s); /* ms, now */
  * The caller has already taken it out of the store.
  */
 void link_dismiss(uint32_t id, uint32_t revision);
+void link_hide(uint32_t id, uint32_t revision); /* it stays on the phone */
 /* The ones below return an error when it could not be sent, and change nothing then */
 int link_dismiss_all(void);
+int link_hide_all(void);
 int link_find_phone(bool on);
 int link_media_key(enum media_key key);
 /* These two also report the end with UI_EVT_ANSWER_SENT or UI_EVT_ANSWER_LOST */

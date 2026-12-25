@@ -44,6 +44,8 @@ enum proto_evt {
 	EVT_ACTION = 0x87,
 	EVT_REPLY = 0x88,
 	EVT_CALL_ACTION = 0x89,
+	EVT_HIDE = 0x8a,
+	EVT_HIDE_ALL = 0x8b,
 };
 
 enum proto_tag {

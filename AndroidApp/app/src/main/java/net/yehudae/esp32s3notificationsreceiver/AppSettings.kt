@@ -47,6 +47,16 @@ class AppSettings(context: Context) {
         get() = prefs.getString("replies", null)?.split('\n') ?: defaultReplies
         set(value) = prefs.edit { putString("replies", value.joinToString("\n") { it.replace('\n', ' ') }) }
 
+    /** Notification id to revision, and nothing of what it says. */
+    var removedOnWatch: Map<Int, Int>
+        get() = set("removed_on_watch").associate {
+            val (id, revision) = it.split(' ')
+            id.toInt() to revision.toInt()
+        }
+        set(value) = prefs.edit {
+            putStringSet("removed_on_watch", value.map { (id, revision) -> "$id $revision" }.toSet())
+        }
+
     fun isBlocked(pkg: String) = pkg in set("blocked")
     fun setBlocked(pkg: String, value: Boolean) = setMember("blocked", pkg, value)
     fun isPriority(pkg: String) = pkg in set("priority")

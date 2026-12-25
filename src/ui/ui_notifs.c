@@ -1,6 +1,7 @@
 /*
- * One notification per page. Left/right browses, up deletes (once the text is
- * scrolled to its end) with an undo, down returns to the watch face.
+ * One notification per page. Left/right browses, up removes it from the watch (once
+ * the text is scrolled to its end), the bin deletes it on the phone too, both with an
+ * undo. Down returns to the watch face.
  */
 #include <stdio.h>
 #include <string.h>
@@ -22,6 +23,7 @@ static lv_obj_t *btn_actions;
 
 static struct notification shown; /* what is on the screen now */
 static bool has_shown;
+static bool pending_on_phone; /* or only on the watch */
 static uint32_t pending_delete;
 static bool has_pending;
 static lv_timer_t *delete_timer;
@@ -177,7 +179,7 @@ static void commit_delete(void)
 		has_pending = false;
 		/* A new message in the same chat brought it back: that one stays */
 		if (notif_store_remove_hidden(pending_delete, &revision)) {
-			link_dismiss(pending_delete, revision);
+			(pending_on_phone ? link_dismiss : link_hide)(pending_delete, revision);
 		}
 	}
 }
@@ -209,7 +211,7 @@ static void undo_delete(void)
 	show_waiting_hint();
 }
 
-static void delete_shown(void)
+static void remove_shown(bool on_phone)
 {
 	if (!has_shown) {
 		return;
@@ -222,10 +224,14 @@ static void delete_shown(void)
 		return;
 	}
 	pending_delete = shown.id;
+	pending_on_phone = on_phone;
 	has_pending = true;
 	notif_store_set_hidden(pending_delete, true);
 	delete_timer = lv_timer_create(on_delete_timer, UNDO_MS, NULL);
-	ui_toast(T("Tap here to undo", "הקש כאן לביטול"), UNDO_MS, undo_delete);
+	ui_toast(on_phone ? T("Deleted on both\nTap here to undo", "נמחק גם בטלפון\nהקש כאן לביטול")
+			  : T("Removed from watch\nTap here to undo",
+			      "הוסר מהשעון בלבד\nהקש כאן לביטול"),
+		 UNDO_MS, undo_delete);
 
 	show_index(MIN(index, MAX(notif_store_count() - 1, 0)));
 }
@@ -288,22 +294,23 @@ static void on_actions(lv_event_t *e)
 
 static void on_delete(lv_event_t *e)
 {
-	delete_shown();
+	remove_shown(true);
 }
 
 static void on_delete_all_picked(int index)
 {
-	if (index != 0) {
+	if (index > 1) {
 		return;
 	}
-	if (link_dismiss_all() != 0) {
+	if ((index == 0 ? link_dismiss_all() : link_hide_all()) != 0) {
 		ui_toast(T("Phone not connected", "הטלפון לא מחובר"), 1500, NULL);
 	}
 }
 
 static void on_delete_long(lv_event_t *e)
 {
-	const char *choices[] = {T("Delete all", "מחק הכול"), T("Cancel", "ביטול")};
+	const char *choices[] = {T("Delete all", "מחק הכול"),
+				 T("Clear the watch", "נקה את השעון"), T("Cancel", "ביטול")};
 
 	lv_indev_wait_release(lv_indev_active()); /* or it is also a click */
 	has_target = false;
@@ -320,7 +327,7 @@ static void on_gesture(lv_event_t *e)
 		step(-1);
 		break;
 	case LV_DIR_TOP:
-		delete_shown();
+		remove_shown(false);
 		break;
 	case LV_DIR_BOTTOM:
 		ui_go(PAGE_FACE);

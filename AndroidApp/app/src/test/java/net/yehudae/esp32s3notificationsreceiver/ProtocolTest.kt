@@ -73,6 +73,9 @@ class ProtocolTest {
         assertEquals(WatchEvent.Dismiss(5, 0x11223344),
             Protocol.parseEvent(hex("c0 82 01 04 00 05 00 00 00 13 04 00 44 33 22 11")))
         assertEquals(WatchEvent.DismissAll, Protocol.parseEvent(hex("c0 83")))
+        assertEquals(WatchEvent.Dismiss(5, 0x11223344, onPhone = false),
+            Protocol.parseEvent(hex("c0 8a 01 04 00 05 00 00 00 13 04 00 44 33 22 11")))
+        assertEquals(WatchEvent.HideAll, Protocol.parseEvent(hex("c0 8b")))
         assertEquals(WatchEvent.FindPhone(true), Protocol.parseEvent(hex("c0 84 0e 01 00 01")))
         assertEquals(WatchEvent.Media(MediaKey.NEXT), Protocol.parseEvent(hex("c0 86 11 01 00 01")))
         assertEquals(WatchEvent.Reply(7, 1, 2),

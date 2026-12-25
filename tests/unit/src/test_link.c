@@ -418,6 +418,25 @@ static uint32_t song_position(uint32_t position, uint16_t speed, int seconds)
 }
 
 /* The phone tells the position only when something changes */
+/* Kept for later like a delete, and never mistaken for one */
+ZTEST(link, test_hide_is_not_a_delete)
+{
+	link_set_ready(false);
+	stubs_reset();
+	link_hide(5, 0x11223344);
+	link_dismiss(6, 1);
+	zassert_not_ok(link_hide_all());
+	zassert_equal(sent_count, 0);
+
+	link_set_ready(true);
+	zassert_equal(sent[0][1], EVT_HIDE);
+	zassert_equal(sent[0][5], 5);
+	zassert_equal(sent[1][1], EVT_DISMISS);
+	zassert_ok(link_hide_all());
+	zassert_equal(sent[sent_count - 1][1], EVT_HIDE_ALL);
+	zassert_equal(notif_store_count(), 0);
+}
+
 ZTEST(link, test_song_goes_on_by_itself)
 {
 	uint32_t normal = song_position(60000, 100, 10);
