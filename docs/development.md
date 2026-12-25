@@ -31,6 +31,13 @@ west espressif monitor
 
 If the board does not enter flash mode: hold BOOT, press RESET, release BOOT.
 
+A board that ran a firmware from before 2.0 needs its settings erased once, or no
+phone can pair with it:
+
+```bash
+esptool --port /dev/ttyACM0 erase-region 0xfb0000 0x30000
+```
+
 ## Simulator
 
 The same UI in a window on the computer, without Bluetooth. Needs SDL2
