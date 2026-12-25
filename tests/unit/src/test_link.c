@@ -3,6 +3,7 @@
 #include <zephyr/ztest.h>
 
 #include "link/link.h"
+#include "notifications/icons.h"
 #include "notifications/notifications.h"
 #include "stubs.h"
 #include "timekeeping/timekeeping.h"
@@ -299,6 +300,97 @@ ZTEST(link, test_forgetting_the_phone_leaves_nothing_of_it)
 	link_set_ready(true);
 	zassert_equal(sent_count, 1, "the next phone gets only a hello");
 	zassert_equal(sent[0][1], EVT_HELLO);
+}
+
+static uint8_t pixels[ICON_BYTES];
+
+static int send_icon(uint32_t id, uint8_t fill, size_t len)
+{
+	memset(pixels, fill, sizeof(pixels));
+	msg_begin(&m, CMD_ICON);
+	msg_u32(&m, TAG_ICON, id);
+	msg_add(&m, TAG_PIXELS, pixels, len);
+	return msg_send(&m, 244);
+}
+
+ZTEST(link, test_icon_is_asked_for_once_and_kept)
+{
+	const uint8_t expected[] = {0xc0, EVT_ICON, TAG_ICON, 4, 0, 0x44, 0x33, 0x22, 0x11};
+
+	msg_begin(&m, CMD_NOTIFY);
+	msg_u32(&m, TAG_ID, 7);
+	msg_u32(&m, TAG_ICON, 0x11223344);
+	zassert_ok(msg_send(&m, 20));
+	notif_store_get(0, &n);
+	zassert_equal(n.icon, 0x11223344);
+	zassert_false(icons_get(n.icon, pixels));
+
+	link_need_icon(n.icon);
+	link_need_icon(n.icon);
+	zassert_equal(sent_count, 1, "a redraw does not ask again");
+	zassert_mem_equal(sent[0], expected, sizeof(expected));
+
+	/* The answer was lost with the link */
+	link_set_ready(false);
+	link_set_ready(true);
+	stubs_reset();
+	link_need_icon(n.icon);
+	zassert_equal(sent_count, 1);
+
+	posted = 0;
+	zassert_ok(send_icon(n.icon, 0xa5, ICON_BYTES));
+	zassert_true(posted & UI_EVT_NOTIFS, "the screen would keep the dot");
+	memset(pixels, 0, sizeof(pixels));
+	zassert_true(icons_get(n.icon, pixels));
+	zassert_equal(pixels[0], 0xa5);
+	zassert_equal(pixels[ICON_BYTES - 1], 0xa5);
+	link_forget();
+	zassert_false(icons_get(n.icon, pixels), "it tells what the last owner had");
+}
+
+ZTEST(link, test_icon_that_was_not_sent_is_asked_for_later)
+{
+	transport_error = -ENOBUFS;
+	link_need_icon(5);
+	transport_error = 0;
+	link_need_icon(5);
+	zassert_equal(sent_count, 1);
+}
+
+static void answer_with_icon(void)
+{
+	send_icon(8, 1, ICON_BYTES);
+}
+
+ZTEST(link, test_icon_that_was_dropped_is_asked_for_again)
+{
+	on_sent = answer_with_icon; /* also when the answer is quicker than the asking */
+	link_need_icon(8);
+	on_sent = NULL;
+	icons_clear();
+	link_need_icon(8);
+	zassert_equal(sent_count, 2);
+}
+
+ZTEST(link, test_icon_of_a_wrong_size_is_refused)
+{
+	zassert_not_ok(send_icon(6, 1, ICON_BYTES - 1));
+	zassert_not_ok(send_icon(6, 1, 0));
+	zassert_not_ok(send_icon(0, 1, ICON_BYTES), "0 means that there is none");
+	zassert_false(icons_get(6, pixels));
+	zassert_false(icons_get(0, pixels));
+}
+
+ZTEST(link, test_icons_that_are_in_use_stay)
+{
+	for (uint32_t id = 1; id <= 40; id++) {
+		zassert_ok(send_icon(id, id, ICON_BYTES));
+		zassert_true(icons_get(1, pixels), "after %u", id);
+		zassert_equal(pixels[0], 1);
+	}
+	zassert_true(icons_get(40, pixels));
+	zassert_equal(pixels[0], 40);
+	zassert_false(icons_get(2, pixels));
 }
 
 ZTEST(link, test_what_was_not_sent_changes_nothing)

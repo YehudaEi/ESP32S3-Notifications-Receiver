@@ -29,6 +29,7 @@ if(ROLE STREQUAL "watch")
     ${REPO}/src/bluetooth/bluetooth.c
     ${REPO}/src/bluetooth/signal.c
     ${REPO}/src/link/link.c
+    ${REPO}/src/notifications/icons.c
     ${REPO}/src/notifications/notifications.c
     ${REPO}/src/protocol/protocol.c
     ${REPO}/src/timekeeping/timekeeping.c

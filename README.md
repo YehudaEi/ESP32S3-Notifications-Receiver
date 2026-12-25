@@ -17,6 +17,7 @@ and an Android app that feeds it over Bluetooth Low Energy.
 - **Notifications** open by themselves, in Hebrew, English and emoji in colour. Swipe between
   them, and delete them on the phone too or only from the watch. What you delete on one side disappears from the other,
   also after being out of range. What arrived meanwhile alerts when you are back.
+- **App icons** next to the name of the app, from the phone itself, so every app has its own.
 - **Answers:** quick replies and the notification's own actions, from the watch.
 - **Calls:** who is calling, with answer, decline and silence.
 - **Media:** what is playing and how far it is, with play and skip. The rim is the song,

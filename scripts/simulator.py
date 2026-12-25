@@ -121,6 +121,9 @@ def basics(s):
     s.shot("02-notification-hebrew")
     red, green, blue = s.color("02-notification-hebrew", 107, 94)
     s.check("an emoji has its colours", red > 200 and green > 200 and blue < 100)
+    # Between the edge of the demo icon and its white middle
+    red, green, blue = s.color("02-notification-hebrew", 78, 24)
+    s.check("the icon of the app comes from the phone", red < 60 and green > 190 and 80 < blue < 120)
     s.check("opening the list reads the newest", s.holds(3, 2))
     s.swipe(*LEFT)
     s.shot("03-notification-english")
@@ -380,6 +383,8 @@ def hebrew_and_long_text(s):
     s.swipe(*LEFT)
     s.swipe(*LEFT)
     s.shot("37-flag")
+    s.check("an app without an icon has a dot in the color of its category",
+            s.color("37-flag", 88, 24) == ACCENT and s.color("37-flag", 78, 24) == bytes(3))
     s.swipe(*DOWN)
     s.shell("signal weak")
     s.shot("29-weak-signal")

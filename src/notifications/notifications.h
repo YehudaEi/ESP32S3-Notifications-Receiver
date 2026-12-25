@@ -31,6 +31,7 @@ struct notification {
 	uint32_t id;
 	uint32_t time; /* UTC epoch, seconds */
 	uint32_t revision; /* changes with the content, also when that is hidden or cut */
+	uint32_t icon; /* of the app, for icons_get(). 0: the phone sent none */
 	uint8_t category;
 	uint8_t action_count;
 	bool priority;

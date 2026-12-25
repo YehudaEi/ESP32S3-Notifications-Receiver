@@ -51,7 +51,7 @@ ignored, so fields can be added without a new version.
 
 | Code | Command | Fields |
 | --- | --- | --- |
-| `01` | NOTIFY, add or replace | ID, TIME, REVISION, CATEGORY, FLAGS, APP, TITLE, TEXT, ACTION (up to 3) |
+| `01` | NOTIFY, add or replace | ID, TIME, REVISION, CATEGORY, FLAGS, ICON, APP, TITLE, TEXT, ACTION (up to 3) |
 | `02` | REMOVE | ID |
 | `03` | CLEAR | |
 | `04` | TIME | TIME, TZ |
@@ -62,6 +62,7 @@ ignored, so fields can be added without a new version.
 | `09` | MEDIA, without TITLE nothing is playing | TITLE, ARTIST, PLAYING, VOLUME, POSITION, DURATION, SPEED |
 | `0a` | CALL | ON, ID, TITLE (the caller), APP |
 | `0b` | REPLIES, the quick replies | REPLY (up to 6) |
+| `0c` | ICON, only after the watch asked for it | ICON, PIXELS |
 
 ### Watch to phone
 
@@ -78,6 +79,7 @@ ignored, so fields can be added without a new version.
 | `89` | CALL_ACTION | ID, KEY: 0 answer, 1 decline, 2 silence |
 | `8a` | HIDE, removed only from the watch: the phone keeps it and does not send this REVISION again | ID, REVISION |
 | `8b` | HIDE_ALL, only what the watch was shown | |
+| `8c` | ICON, it shows a notification with an ICON that it does not have | ICON |
 
 ### Fields
 
@@ -107,6 +109,8 @@ ignored, so fields can be added without a new version.
 | 22 | POSITION | 4 bytes, milliseconds, when the message was sent. The watch goes on from there by itself, so it is sent again only after a jump | |
 | 23 | DURATION | 4 bytes, milliseconds. Without it the watch shows no progress | |
 | 24 | SPEED | 2 bytes, percent: 100 is normal, 0 while the position stands. Without it 0 | |
+| 25 | ICON | 4 bytes, the CRC-32 of PIXELS, so an icon that changed has another one | the last 12 used |
+| 26 | PIXELS | 800 bytes: 20 rows of 20 pixels, RGB565, on a black background | |
 
 ## Example
 
