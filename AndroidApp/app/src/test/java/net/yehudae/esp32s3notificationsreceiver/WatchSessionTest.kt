@@ -183,6 +183,34 @@ class WatchSessionTest {
     }
 
     @Test
+    fun dismissAllLeavesWhatIsStillOnTheWay() {
+        connect()
+        phone.list += listOf(n(1), n(2))
+        session.notificationPosted(n(1))
+        linkWorks = false
+        session.notificationPosted(n(2))
+        session.onEvent(WatchEvent.DismissAll)
+        assertEquals(listOf("dismiss 1"), phone.calls)
+    }
+
+    @Test
+    fun aSilencedCallDoesNotComeBackAfterAnotherOne() {
+        val first = CallInfo(7, "Dana", "Phone")
+        fun shown() = sent.count { it[0].toInt() == Protocol.Cmd.CALL && it.size > 5 && it[8].toInt() == 7 }
+        connect()
+        session.callChanged(first)
+        assertEquals(1, shown())
+        session.onEvent(WatchEvent.Call(7, CallAction.SILENCE))
+        session.callChanged(CallInfo(8, "Avi", "WhatsApp"))
+        session.callChanged(first)
+        assertEquals("it still rings, and was silenced", 1, shown())
+        session.callChanged(CallInfo(8, "Avi", "WhatsApp"))
+        session.callEnded(7)
+        session.callChanged(first)
+        assertEquals("a new call with the same id", 2, shown())
+    }
+
+    @Test
     fun replyUsesTheListTheWatchHas() {
         phone.list += n(7)
         connect()

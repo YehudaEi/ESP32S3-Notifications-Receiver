@@ -47,6 +47,11 @@ class AppSettings(context: Context) {
         get() = prefs.getString("replies", null)?.split('\n') ?: defaultReplies
         set(value) = prefs.edit { putString("replies", value.joinToString("\n") { it.replace('\n', ' ') }) }
 
+    /** The alarm volume to go back to, while the phone rings to be found. */
+    var alarmVolume: Int?
+        get() = prefs.getInt("alarm_volume", -1).takeIf { it >= 0 }
+        set(value) = prefs.edit(commit = true) { putInt("alarm_volume", value ?: -1) }
+
     /** Notification id to revision, and nothing of what it says. */
     var removedOnWatch: Map<Int, Int>
         get() = set("removed_on_watch").associate {

@@ -238,7 +238,10 @@ object WatchController : Phone, WatchConnection.Listener {
     }
 
     fun onCall(call: CallInfo) = calls.onRinging(call)
-    fun onCallEnded(id: Int) = calls.onEnded(id)
+    fun onCallEnded(id: Int) {
+        session.callEnded(id)
+        calls.onEnded(id)
+    }
     fun onNotificationPosted(n: WatchNotification) = session.notificationPosted(n)
     fun onNotificationRemoved(id: Int) = session.notificationRemoved(id)
 

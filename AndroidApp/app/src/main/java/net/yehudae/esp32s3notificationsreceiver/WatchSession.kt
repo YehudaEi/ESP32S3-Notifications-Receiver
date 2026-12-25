@@ -88,7 +88,10 @@ class WatchSession(
     var ready = false
         private set
 
-    private class Shown(val revision: Int, val actions: List<NotificationAction>)
+    private class Shown(val revision: Int, val actions: List<NotificationAction>) {
+        /** False while it is still on the way. */
+        var arrived = false
+    }
 
     /** What the watch was last told, by id. Survives a disconnection on purpose. */
     private val shown = HashMap<Int, Shown>()
@@ -110,7 +113,9 @@ class WatchSession(
     private var sentVolume: Int? = null
     private var call: CallInfo? = null
     private var sentCall: CallInfo? = null
-    private var handledCall: Int? = null
+
+    /** Answered, declined or silenced on the watch, and still ringing on the phone. */
+    private val handledCalls = mutableSetOf<Int>()
 
     fun onEvent(event: WatchEvent) {
         when (event) {
@@ -132,7 +137,7 @@ class WatchSession(
             }
             is WatchEvent.Call -> {
                 /* When it did not work the call goes back to the watch, still ringing */
-                if (phone.callAction(event.id, event.action)) handledCall = event.id
+                if (phone.callAction(event.id, event.action)) handledCalls += event.id
                 else sentCall = null
                 if (ready) sendCall()
             }
@@ -189,9 +194,10 @@ class WatchSession(
         if (dismissed != phone.removedOnWatch) phone.removedOnWatch = dismissed.toMap()
     }
 
-    private fun dismissAll(onPhone: Boolean) = shown.toMap().forEach { (id, seen) ->
-        dismiss(WatchEvent.Dismiss(id, seen.revision, onPhone))
-    }
+    private fun dismissAll(onPhone: Boolean) =
+        shown.filterValues { it.arrived }.forEach { (id, seen) ->
+            dismiss(WatchEvent.Dismiss(id, seen.revision, onPhone))
+        }
 
     private fun dismiss(event: WatchEvent.Dismiss) {
         val id = event.id
@@ -235,8 +241,12 @@ class WatchSession(
     }
 
     private fun sendNotification(n: WatchNotification) {
-        shown[n.id] = Shown(n.revision, n.actions)
-        sendTracked(encode(n)) { missed.remove(n.id, n.revision) }
+        val sent = Shown(n.revision, n.actions)
+        shown[n.id] = sent
+        sendTracked(encode(n)) {
+            sent.arrived = true
+            missed.remove(n.id, n.revision)
+        }
     }
 
     fun statusChanged() {
@@ -284,13 +294,18 @@ class WatchSession(
     /** Phone apps post the same ringing call again and again. */
     fun callChanged(now: CallInfo?) {
         call = now
-        if (now?.id != handledCall) handledCall = null
+        if (now == null) handledCalls.clear()
         if (ready) sendCall()
+    }
+
+    /** The next call may have the same id, and is a new one. */
+    fun callEnded(id: Int) {
+        handledCalls -= id
     }
 
     private fun sendCall() {
         /* Silenced or declined on the watch: it must not pop up there again */
-        if (call == sentCall || (call != null && call?.id == handledCall)) return
+        if (call == sentCall || call?.id in handledCalls) return
         sentCall = call
         val call = call
         val msg = MessageBuilder(Protocol.Cmd.CALL).flag(Protocol.Tag.ON, call != null)
